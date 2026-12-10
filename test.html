@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Тест Cloudflare Worker API</title>
+<style>
+  body{font-family:-apple-system,"Segoe UI",Roboto,sans-serif;max-width:820px;margin:2rem auto;padding:0 
+1rem;background:#f5f5f5;color:#333}
+  .card{background:#fff;padding:1.4rem;border-radius:8px;box-shadow:0 2px 4px rgba(0,0,0,.1);margin-bottom:1rem}
+  h2{margin-top:0;color:#1a1a2e}
+  label{display:block;margin-bottom:.4rem;font-weight:600;font-size:.9rem}
+  input[type=text],input[type=password]{width:100%;padding:.7rem;margin-bottom:.9rem;border:1px solid 
+#ccc;border-radius:4px;box-sizing:border-box;font-family:monospace}
+  .btn-group{display:flex;gap:10px;margin-bottom:1rem;flex-wrap:wrap}
+  button{padding:.7rem 1.4rem;border:none;border-radius:4px;cursor:pointer;font-weight:600}
+  .btn-get{background:#3498db;color:#fff}.btn-post{background:#2ecc71;color:#fff}
+  
+pre{background:#1e1e1e;color:#d4d4d4;padding:1rem;border-radius:4px;overflow:auto;font-size:.85rem;max-height:420px;white-space:pre-wrap}
+  .warn{background:#fff3cd;color:#856404;padding:1rem;border-radius:4px;border-left:4px solid #ffc107;margin-bottom:1rem}
+</style>
+</head>
+<body>
+<div class="warn">⚠️ Тестовая страница. Токен вводится вручную и НЕ сохраняется в файл. Открывать по адресу GitHub Pages 
+(https://jebance.github.io/electro/test.html), а не двойным кликом — иначе CORS заблокирует запрос.</div>
+
+<div class="card">
+  <h2>Подключение</h2>
+  <label>URL Worker'а</label>
+  <input type="text" id="apiUrl" value="https://electro-api.oleg-prudkov.workers.dev">
+  <label>x-auth-token (вставь НОВЫЙ токен)</label>
+  <input type="password" id="authToken" placeholder="••••••••••••••••">
+</div>
+
+<div class="card">
+  <h2>Тесты</h2>
+  <div class="btn-group">
+    <button class="btn-get" onclick="testGet()">📥 GET — получить журнал</button>
+    <button class="btn-post" onclick="testPost()">📤 POST — отправить тест-операцию</button>
+  </div>
+  <label>Результат</label>
+  <pre id="output">Ожидание...</pre>
+</div>
+
+<script>
+const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'test-'+Date.now()+'-'+Math.random().toString(36).slice(2));
+
+async function testGet(){
+  const url=document.getElementById('apiUrl').value.replace(/\/$/,'');
+  const token=document.getElementById('authToken').value;
+  const out=document.getElementById('output'); out.textContent='Загрузка...';
+  try{
+    const r=await fetch(`${url}/api/ops?after=0&limit=10`,{headers:{'x-auth-token':token,'Content-Type':'application/json'}});
+    out.textContent=`Статус: ${r.status} ${r.statusText}\n\n${await r.text()}`;
+  }catch(e){out.textContent='❌ СЕТЬ: '+e.message+'\nПроверь URL и что воркер задеплоен.';}
+}
+
+async function testPost(){
+  const url=document.getElementById('apiUrl').value.replace(/\/$/,'');
+  const token=document.getElementById('authToken').value;
+  const out=document.getElementById('output');
+  const body={ops:[{uuid:uuid(),data:JSON.stringify({type:'TEST',payload:{msg:'hello from test.html'}})}]};
+  out.textContent='Отправка...';
+  try{
+    const r=await 
+fetch(`${url}/api/ops`,{method:'POST',headers:{'x-auth-token':token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+    out.textContent=`Статус: ${r.status} ${r.statusText}\n\n${await r.text()}`;
+  }catch(e){out.textContent='❌ СЕТЬ: '+e.message;}
+}
+</script>
+</body>
+</html>

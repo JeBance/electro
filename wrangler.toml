@@ -1,0 +1,13 @@
+name = "electro-api"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+# Привязка базы данных D1
+[[d1_databases]]
+binding = "DB"
+database_name = "electro-db"
+database_id = "8789be83-2583-4245-8692-f689b90d28ea"
+
+# Переменные окружения
+[vars]
+ALLOWED_ORIGIN = "https://jebance.github.io"
