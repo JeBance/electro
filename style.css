@@ -22,7 +22,7 @@ input, select { background: var(--panel); border: 1px solid var(--border); color
 .login-box h2 { margin-bottom: 20px; text-align: center; }
 
 /* Шапка */
-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; background: var(--panel); padding: 10px 20px; border-radius: 8px; }
+header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; background: var(--panel); padding: 10px 20px; border-radius: 8px; flex-wrap: wrap; gap: 10px; }
 .tabs { display: flex; gap: 10px; }
 .tabs button { background: transparent; color: var(--text-muted); padding: 8px 16px; }
 .tabs button.active { background: var(--primary); color: #000; }

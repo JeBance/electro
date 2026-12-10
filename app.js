@@ -159,8 +159,9 @@ function render() {
 
 function getStatusText(s) { return { active: 'Активен', repair: 'Ремонт', warehouse: 'Склад', written_off: 'Списан' }[s] || s; }
 function getRoomKindText(k) { return { wagon: 'Вагон', room: 'Комната', building: 'Здание', other: 'Другое' }[k] || '—'; }
+function getKindText(k) { return { oil: 'Радиатор масляный', convector: 'Конвектор', curtain: 'Тепловая завеса', gun: 'Тепловая пушка', other: 'Другое' }[k] || '—'; }
 
-// Переключение вкладок
+// Вкладки
 window.switchTab = (tab) => {
   currentTab = tab;
   document.querySelectorAll('.tabs button').forEach(b => b.classList.remove('active'));
@@ -180,10 +181,11 @@ window.setFilter = (f) => {
 
 document.getElementById('searchInput')?.addEventListener('input', render);
 
-// Модалки
+// Модалка создания/редактирования
 window.openAddModal = () => {
   document.getElementById('modalTitle').textContent = 'Добавить обогреватель';
   document.getElementById('heaterForm').reset();
+  document.getElementById('hId').value = '';
   document.getElementById('heaterModal').classList.remove('hidden');
   
   const siteSelect = document.getElementById('hSite');
@@ -208,7 +210,9 @@ window.closeModal = (id) => document.getElementById(id).classList.add('hidden');
 
 document.getElementById('heaterForm')?.addEventListener('submit', async (e) => {
   e.preventDefault();
-  const id = crypto.randomUUID();
+  const id = document.getElementById('hId').value || crypto.randomUUID();
+  const isEdit = !!document.getElementById('hId').value;
+  
   const name = document.getElementById('hName').value;
   if(!name) return alert("Введите наименование");
 
@@ -226,7 +230,12 @@ document.getElementById('heaterForm')?.addEventListener('submit', async (e) => {
     expiresAt: document.getElementById('hExpires').value || null,
     status: document.getElementById('hStatus').value,
   };
-  await saveLocalOp({ type: 'heater.create', payload });
+
+  if (isEdit) {
+    await saveLocalOp({ type: 'heater.update', payload: { id, patch: payload } });
+  } else {
+    await saveLocalOp({ type: 'heater.create', payload });
+  }
   closeModal('heaterModal');
 });
 
@@ -255,7 +264,6 @@ window.openDetail = (id) => {
     <div class="detail-item"><div class="label">Дата вывода</div><div class="value">${h.expiresAt || '—'}</div></div>
   `;
 
-  // Подсветка активного статуса
   document.querySelectorAll('#statusButtons button').forEach(btn => btn.classList.remove('active'));
   const activeBtn = Array.from(document.querySelectorAll('#statusButtons button')).find(b => b.getAttribute('onclick').includes(h.status));
   if (activeBtn) activeBtn.classList.add('active');
@@ -263,24 +271,135 @@ window.openDetail = (id) => {
   document.getElementById('detailModal').classList.remove('hidden');
 };
 
-function getKindText(k) { return { oil: 'Радиатор масляный', convector: 'Конвектор', curtain: 'Тепловая завеса', gun: 'Тепловая пушка', other: 'Другое' }[k] || '—'; }
-
 window.quickStatus = async (newStatus) => {
   if (!currentDetailId) return;
   await saveLocalOp({ type: 'heater.update', payload: { id: currentDetailId, patch: { status: newStatus } } });
-  openDetail(currentDetailId); // Перерисовываем карточку
+  openDetail(currentDetailId);
 };
 
 window.editFromDetail = () => {
-  // Временно закрываем детали и открываем форму (в будущем нужно заполнять форму текущими данными)
+  const h = state.heaters[currentDetailId];
+  if (!h) return;
+  
   closeModal('detailModal');
-  alert("Функция редактирования формы в разработке. Используйте быстрое изменение статуса.");
+  
+  document.getElementById('modalTitle').textContent = 'Редактировать обогреватель';
+  document.getElementById('heaterForm').reset();
+  document.getElementById('hId').value = h.id;
+  
+  const siteSelect = document.getElementById('hSite');
+  siteSelect.innerHTML = '<option value="">-- Выберите объект --</option>';
+  Object.values(state.sites).filter(s => !s.deleted).forEach(s => {
+    siteSelect.innerHTML += `<option value="${s.id}">${s.name}</option>`;
+  });
+  
+  // Заполняем поля
+  document.getElementById('hName').value = h.name || '';
+  document.getElementById('hInv').value = h.invNumber || '';
+  document.getElementById('hSerial').value = h.serialNumber || '';
+  document.getElementById('hKind').value = h.kind || 'other';
+  document.getElementById('hVoltage').value = h.voltageV || '220';
+  document.getElementById('hPower').value = h.powerW || '';
+  document.getElementById('hElement').value = h.heatingElement || 'ТЭН';
+  document.getElementById('hSite').value = h.siteId || '';
+  updateRoomSelect();
+  document.getElementById('hRoom').value = h.roomId || '';
+  document.getElementById('hManufactured').value = h.manufacturedAt || '';
+  document.getElementById('hExpires').value = h.expiresAt || '';
+  document.getElementById('hStatus').value = h.status || 'active';
+  
+  document.getElementById('heaterModal').classList.remove('hidden');
 };
 
 window.deleteFromDetail = async () => {
   if (confirm('Удалить обогреватель?')) {
     await saveLocalOp({ type: 'heater.delete', payload: { id: currentDetailId } });
     closeModal('detailModal');
+  }
+};
+
+// История
+window.showHistory = async () => {
+  if (!currentDetailId) return;
+  const listEl = document.getElementById('historyList');
+  listEl.innerHTML = '<div style="color:gray;">Загрузка истории...</div>';
+  document.getElementById('historyModal').classList.remove('hidden');
+
+  try {
+    // Запрашиваем весь лог с сервера (можно было бы кэшировать, но для истории это нормально)
+    let allOps = [];
+    let afterId = 0;
+    let hasMore = true;
+    
+    while (hasMore) {
+      const res = await api.fetchLog(afterId);
+      if (res.ops && res.ops.length > 0) {
+        for (const opRecord of res.ops) {
+          try {
+            const parsed = JSON.parse(opRecord.data);
+            // Фильтруем только операции по текущему обогревателю
+            if (parsed.payload && parsed.payload.id === currentDetailId) {
+              allOps.push({
+                id: opRecord.id,
+                receivedAt: opRecord.received_at,
+                type: parsed.op,
+                payload: parsed.payload
+              });
+            }
+            afterId = Math.max(afterId, opRecord.id);
+          } catch(e) {}
+        }
+        hasMore = res.hasMore;
+      } else { hasMore = false; }
+    }
+    
+    // Добавляем локальные операции из outbox (которые еще не улетели)
+    const outbox = await db.getOutbox();
+    for (const local of outbox) {
+       if (local.payload && local.payload.id === currentDetailId) {
+         allOps.push({
+           id: 'local',
+           receivedAt: local.createdAt || new Date().toISOString(),
+           type: local.type,
+           payload: local.payload,
+           isLocal: true
+         });
+       }
+    }
+
+    if (allOps.length === 0) {
+      listEl.innerHTML = '<div style="color:gray;">История пуста</div>';
+      return;
+    }
+
+    // Сортируем по времени (новые сверху)
+    allOps.sort((a, b) => new Date(b.receivedAt) - new Date(a.receivedAt));
+
+    listEl.innerHTML = allOps.map(op => {
+      let actionText = op.type;
+      if (op.type === 'heater.create') actionText = 'Создание';
+      if (op.type === 'heater.update') actionText = 'Изменение';
+      if (op.type === 'heater.delete') actionText = 'Удаление';
+      
+      let details = '';
+      if (op.type === 'heater.update' && op.payload.patch) {
+        details = Object.keys(op.payload.patch).map(k => `${k}: ${op.payload.patch[k]}`).join(', ');
+      }
+
+      const time = new Date(op.receivedAt).toLocaleString('ru-RU');
+      const localMark = op.isLocal ? ' <span style="color:var(--warning); font-size:11px;">(не синхронизировано)</span>' : '';
+
+      return `
+        <div style="background:rgba(255,255,255,0.05); padding:10px; border-radius:6px;">
+          <div style="font-size:12px; color:gray; margin-bottom:4px;">${time}${localMark}</div>
+          <div style="font-weight:bold; color:var(--primary);">${actionText}</div>
+          ${details ? `<div style="font-size:13px; color:var(--text-muted); margin-top:4px;">${details}</div>` : ''}
+        </div>
+      `;
+    }).join('');
+
+  } catch (e) {
+    listEl.innerHTML = `<div style="color:red;">Ошибка загрузки: ${e.message}</div>`;
   }
 };
 

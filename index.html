@@ -64,6 +64,8 @@
         <button onclick="closeModal('heaterModal')" class="btn-icon" style="color:#fff; font-size:20px;">✕</button>
       </div>
       <form id="heaterForm">
+        <input type="hidden" id="hId">
+        
         <div class="form-group">
           <label>Марка, наименование</label>
           <input type="text" id="hName" required placeholder="Например: ОБП-1200">
@@ -126,7 +128,7 @@
             <input type="date" id="hManufactured">
           </div>
           <div class="form-group">
-            <label>Дата вывода (конец срока)</label>
+            <label>Дата вывода</label>
             <input type="date" id="hExpires">
           </div>
         </div>
@@ -154,9 +156,7 @@
         <button onclick="closeModal('detailModal')" class="btn-icon" style="color:#fff; font-size:20px;">✕</button>
       </div>
       
-      <div class="detail-grid" id="detailGrid">
-        <!-- Заполняется через JS -->
-      </div>
+      <div class="detail-grid" id="detailGrid"></div>
 
       <div style="margin-bottom: 5px; color:var(--text-muted);">Изменить статус:</div>
       <div class="status-buttons" id="statusButtons">
@@ -166,10 +166,22 @@
         <button onclick="quickStatus('written_off')">🔴 Списан</button>
       </div>
 
-      <div style="display:flex; gap:10px;">
-        <button class="btn-primary" style="background:var(--panel); color:var(--text); border:1px solid var(--border);" onclick="editFromDetail()">Редактировать</button>
-        <button class="btn-primary" style="background:var(--danger);" onclick="deleteFromDetail()">Удалить</button>
+      <div style="display:flex; gap:10px; margin-top:15px;">
+        <button class="btn-primary" style="background:var(--panel); color:var(--text); border:1px solid var(--border);" onclick="editFromDetail()">✏️ Редактировать</button>
+        <button class="btn-primary" style="background:var(--panel); color:var(--text); border:1px solid var(--border);" onclick="showHistory()">🕒 История</button>
+        <button class="btn-primary" style="background:var(--danger);" onclick="deleteFromDetail()">🗑️ Удалить</button>
       </div>
+    </div>
+  </div>
+
+  <!-- МОДАЛКА ИСТОРИИ -->
+  <div id="historyModal" class="modal-overlay hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>История изменений</h3>
+        <button onclick="closeModal('historyModal')" class="btn-icon" style="color:#fff; font-size:20px;">✕</button>
+      </div>
+      <div id="historyList" style="display:flex; flex-direction:column; gap:10px; max-height:60vh; overflow-y:auto;"></div>
     </div>
   </div>
 
