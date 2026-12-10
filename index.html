@@ -25,7 +25,7 @@
     <header>
       <div class="tabs">
         <button id="tab-heaters" class="active" onclick="switchTab('heaters')">Обогреватели</button>
-        <button id="tab-rooms" onclick="switchTab('rooms')">Помещения</button>
+        <button id="tab-rooms" onclick="switchTab('rooms')">Объекты и помещения</button>
       </div>
       <div class="actions">
         <button class="btn-sync" onclick="window.print()" style="background:var(--text-muted); color:#000;">🖨️ Печать</button>
@@ -182,6 +182,63 @@
         <button onclick="closeModal('historyModal')" class="btn-icon" style="color:#fff; font-size:20px;">✕</button>
       </div>
       <div id="historyList" style="display:flex; flex-direction:column; gap:10px; max-height:60vh; overflow-y:auto;"></div>
+    </div>
+  </div>
+
+  <!-- МОДАЛКА ОБЪЕКТА -->
+  <div id="siteModal" class="modal-overlay hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="siteModalTitle">Добавить объект</h3>
+        <button onclick="closeModal('siteModal')" class="btn-icon" style="color:#fff; font-size:20px;">✕</button>
+      </div>
+      <form id="siteForm">
+        <input type="hidden" id="siteId">
+        <div class="form-group">
+          <label>Название объекта</label>
+          <input type="text" id="siteName" required placeholder="Например: ЧОНА 515 км">
+        </div>
+        <button type="submit" class="btn-primary">Сохранить</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- МОДАЛКА ПОМЕЩЕНИЯ -->
+  <div id="roomModal" class="modal-overlay hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="roomModalTitle">Добавить помещение</h3>
+        <button onclick="closeModal('roomModal')" class="btn-icon" style="color:#fff; font-size:20px;">✕</button>
+      </div>
+      <form id="roomForm">
+        <input type="hidden" id="roomId">
+        <div class="form-group">
+          <label>Объект</label>
+          <select id="roomSite" required>
+            <option value="">-- Выберите объект --</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Название помещения</label>
+          <input type="text" id="roomName" required placeholder="Например: Вагон 53">
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Тип</label>
+            <select id="roomKind">
+              <option value="wagon">Вагон</option>
+              <option value="room">Комната</option>
+              <option value="building">Здание</option>
+              <option value="other">Другое</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Номер</label>
+            <input type="text" id="roomNumber" placeholder="Например: 12А">
+          </div>
+        </div>
+        <button type="submit" class="btn-primary">Сохранить</button>
+      </form>
     </div>
   </div>
 

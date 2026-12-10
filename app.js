@@ -130,7 +130,7 @@ function render() {
       tbody.appendChild(tr);
     }
   } else if (currentTab === 'rooms') {
-    thead.innerHTML = `<tr><th>Объект</th><th>Помещение</th><th>Тип</th><th></th></tr>`;
+    thead.innerHTML = `<tr><th>Объект / Помещение</th><th>Тип</th><th>Номер</th><th></th></tr>`;
     const sites = Object.values(state.sites).filter(s => !s.deleted);
     const rooms = Object.values(state.rooms).filter(r => !r.deleted);
     
@@ -138,17 +138,26 @@ function render() {
     else {
       for (const s of sites) {
         const trSite = document.createElement('tr');
-        trSite.innerHTML = `<td colspan="3" style="font-weight:bold; color:var(--primary);">${s.name}</td>
-          <td><button class="btn-icon" onclick="deleteSite('${s.id}')">🗑️</button></td>`;
+        trSite.style.background = 'rgba(255,255,255,0.05)';
+        trSite.innerHTML = `<td colspan="3" style="font-weight:bold; color:var(--primary); font-size:16px;">🏢 ${s.name}</td>
+          <td style="text-align:right;">
+            <button class="btn-icon" onclick="event.stopPropagation(); editSite('${s.id}')">✏️</button>
+            <button class="btn-icon" onclick="event.stopPropagation(); deleteSite('${s.id}')">🗑️</button>
+          </td>`;
         tbody.appendChild(trSite);
 
         const sRooms = rooms.filter(r => r.siteId === s.id);
-        if (sRooms.length === 0) tbody.innerHTML += `<tr><td></td><td colspan="3" style="color:gray; font-size:12px;">Нет помещений</td></tr>`;
+        if (sRooms.length === 0) tbody.innerHTML += `<tr><td colspan="4" style="color:gray; font-size:12px; padding-left:30px;">Нет помещений</td></tr>`;
         for (const r of sRooms) {
           const trRoom = document.createElement('tr');
           trRoom.innerHTML = `
-            <td></td><td>${r.name}</td><td>${getRoomKindText(r.kind)}</td>
-            <td><button class="btn-icon" onclick="deleteRoom('${r.id}')">🗑️</button></td>
+            <td style="padding-left:30px;">└ ${r.name}</td>
+            <td>${getRoomKindText(r.kind)}</td>
+            <td>${r.number || '—'}</td>
+            <td style="text-align:right;">
+              <button class="btn-icon" onclick="editRoom('${r.id}')">✏️</button>
+              <button class="btn-icon" onclick="deleteRoom('${r.id}')">🗑️</button>
+            </td>
           `;
           tbody.appendChild(trRoom);
         }
@@ -181,7 +190,7 @@ window.setFilter = (f) => {
 
 document.getElementById('searchInput')?.addEventListener('input', render);
 
-// Модалка создания/редактирования
+// ===== ФОРМА ОБОГРЕВАТЕЛЯ =====
 window.openAddModal = () => {
   document.getElementById('modalTitle').textContent = 'Добавить обогреватель';
   document.getElementById('heaterForm').reset();
@@ -239,7 +248,7 @@ document.getElementById('heaterForm')?.addEventListener('submit', async (e) => {
   closeModal('heaterModal');
 });
 
-// Детали
+// ===== ДЕТАЛИ ОБОГРЕВАТЕЛЯ =====
 window.openDetail = (id) => {
   const h = state.heaters[id];
   if (!h) return;
@@ -293,7 +302,6 @@ window.editFromDetail = () => {
     siteSelect.innerHTML += `<option value="${s.id}">${s.name}</option>`;
   });
   
-  // Заполняем поля
   document.getElementById('hName').value = h.name || '';
   document.getElementById('hInv').value = h.invNumber || '';
   document.getElementById('hSerial').value = h.serialNumber || '';
@@ -318,7 +326,7 @@ window.deleteFromDetail = async () => {
   }
 };
 
-// История
+// ===== ИСТОРИЯ =====
 window.showHistory = async () => {
   if (!currentDetailId) return;
   const listEl = document.getElementById('historyList');
@@ -326,7 +334,6 @@ window.showHistory = async () => {
   document.getElementById('historyModal').classList.remove('hidden');
 
   try {
-    // Запрашиваем весь лог с сервера (можно было бы кэшировать, но для истории это нормально)
     let allOps = [];
     let afterId = 0;
     let hasMore = true;
@@ -337,7 +344,6 @@ window.showHistory = async () => {
         for (const opRecord of res.ops) {
           try {
             const parsed = JSON.parse(opRecord.data);
-            // Фильтруем только операции по текущему обогревателю
             if (parsed.payload && parsed.payload.id === currentDetailId) {
               allOps.push({
                 id: opRecord.id,
@@ -353,7 +359,6 @@ window.showHistory = async () => {
       } else { hasMore = false; }
     }
     
-    // Добавляем локальные операции из outbox (которые еще не улетели)
     const outbox = await db.getOutbox();
     for (const local of outbox) {
        if (local.payload && local.payload.id === currentDetailId) {
@@ -372,7 +377,6 @@ window.showHistory = async () => {
       return;
     }
 
-    // Сортируем по времени (новые сверху)
     allOps.sort((a, b) => new Date(b.receivedAt) - new Date(a.receivedAt));
 
     listEl.innerHTML = allOps.map(op => {
@@ -403,28 +407,104 @@ window.showHistory = async () => {
   }
 };
 
-// Модалки объектов и помещений
+// ===== ОБЪЕКТЫ =====
 window.openAddSiteModal = () => {
-  const name = prompt("Введите название объекта:");
-  if (name) saveLocalOp({ type: 'site.create', payload: { id: crypto.randomUUID(), name } });
+  document.getElementById('siteModalTitle').textContent = 'Добавить объект';
+  document.getElementById('siteForm').reset();
+  document.getElementById('siteId').value = '';
+  document.getElementById('siteModal').classList.remove('hidden');
 };
-window.deleteSite = async (id) => {
-  if (confirm('Удалить объект?')) await saveLocalOp({ type: 'site.delete', payload: { id } });
+
+window.editSite = (id) => {
+  const s = state.sites[id];
+  if (!s) return;
+  document.getElementById('siteModalTitle').textContent = 'Редактировать объект';
+  document.getElementById('siteId').value = s.id;
+  document.getElementById('siteName').value = s.name;
+  document.getElementById('siteModal').classList.remove('hidden');
 };
-window.openAddRoomModal = () => {
-  const sites = Object.values(state.sites).filter(s => !s.deleted);
-  if (sites.length === 0) return alert("Сначала создайте объект!");
-  const siteName = prompt(`К какому объекту добавить?\n${sites.map((s,i) => `${i+1}. ${s.name}`).join('\n')}\n\nВведите номер:`);
-  const siteIndex = parseInt(siteName) - 1;
-  if (isNaN(siteIndex) || !sites[siteIndex]) return;
-  const name = prompt("Введите название помещения (Вагон 53):");
+
+document.getElementById('siteForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = document.getElementById('siteId').value;
+  const name = document.getElementById('siteName').value;
   if (!name) return;
-  saveLocalOp({ type: 'room.create', payload: { id: crypto.randomUUID(), siteId: sites[siteIndex].id, name, kind: 'wagon' } });
+
+  if (id) {
+    await saveLocalOp({ type: 'site.rename', payload: { id, name } });
+  } else {
+    await saveLocalOp({ type: 'site.create', payload: { id: crypto.randomUUID(), name } });
+  }
+  closeModal('siteModal');
+});
+
+window.deleteSite = async (id) => {
+  if (confirm('Удалить объект? (Помещения и обогреватели останутся, но потеряют привязку)')) {
+    await saveLocalOp({ type: 'site.delete', payload: { id } });
+  }
 };
+
+// ===== ПОМЕЩЕНИЯ =====
+window.openAddRoomModal = () => {
+  document.getElementById('roomModalTitle').textContent = 'Добавить помещение';
+  document.getElementById('roomForm').reset();
+  document.getElementById('roomId').value = '';
+  document.getElementById('roomModal').classList.remove('hidden');
+  
+  const siteSelect = document.getElementById('roomSite');
+  siteSelect.innerHTML = '<option value="">-- Выберите объект --</option>';
+  Object.values(state.sites).filter(s => !s.deleted).forEach(s => {
+    siteSelect.innerHTML += `<option value="${s.id}">${s.name}</option>`;
+  });
+};
+
+window.editRoom = (id) => {
+  const r = state.rooms[id];
+  if (!r) return;
+  document.getElementById('roomModalTitle').textContent = 'Редактировать помещение';
+  document.getElementById('roomId').value = r.id;
+  document.getElementById('roomName').value = r.name || '';
+  document.getElementById('roomNumber').value = r.number || '';
+  document.getElementById('roomKind').value = r.kind || 'wagon';
+  
+  const siteSelect = document.getElementById('roomSite');
+  siteSelect.innerHTML = '<option value="">-- Выберите объект --</option>';
+  Object.values(state.sites).filter(s => !s.deleted).forEach(s => {
+    siteSelect.innerHTML += `<option value="${s.id}">${s.name}</option>`;
+  });
+  siteSelect.value = r.siteId || '';
+  
+  document.getElementById('roomModal').classList.remove('hidden');
+};
+
+document.getElementById('roomForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = document.getElementById('roomId').value;
+  const isEdit = !!id;
+  
+  const payload = {
+    id: id || crypto.randomUUID(),
+    siteId: document.getElementById('roomSite').value,
+    name: document.getElementById('roomName').value,
+    number: document.getElementById('roomNumber').value || null,
+    kind: document.getElementById('roomKind').value
+  };
+  
+  if (!payload.siteId || !payload.name) return alert("Заполните обязательные поля");
+
+  if (isEdit) {
+    await saveLocalOp({ type: 'room.update', payload: { id: payload.id, patch: payload } });
+  } else {
+    await saveLocalOp({ type: 'room.create', payload });
+  }
+  closeModal('roomModal');
+});
+
 window.deleteRoom = async (id) => {
   if (confirm('Удалить помещение?')) await saveLocalOp({ type: 'room.delete', payload: { id } });
 };
 
+// Статусбар
 function updateStatusBar(forceState, message) {
   const el = document.getElementById('statusBar');
   if (!el) return;
