@@ -9,7 +9,7 @@
 <body>
 
   <!-- ЭКРАН ВХОДА -->
-  <div id="loginScreen" class="screen hidden">
+  <div id="loginScreen" class="screen hidden" style="display: flex; align-items: center; justify-content: center; min-height: 100vh;">
     <div class="login-box">
       <h2>Вход в систему</h2>
       <div class="form-group">
@@ -48,7 +48,7 @@
       </table>
     </div>
 
-    <button class="btn-primary" style="position:fixed; bottom:50px; right:20px; width:60px; height:60px; border-radius:50%; font-size:24px; box-shadow:0 5px 15px rgba(0,0,0,0.5);" onclick="openAddModal()">+</button>
+    <button class="btn-primary" style="position:fixed; bottom:80px; right:20px; width:60px; height:60px; border-radius:50%; font-size:24px; box-shadow:0 5px 15px rgba(0,0,0,0.5); z-index: 100;" onclick="openAddModal()">+</button>
   </div>
 
   <!-- МОДАЛКА -->
@@ -58,6 +58,8 @@
         <h3 id="modalTitle">Добавить обогреватель</h3>
         <button onclick="closeModal()" class="btn-icon" style="color:#fff; font-size:20px;">✕</button>
       </div>
+      
+      <!-- Форма без action, с id -->
       <form id="heaterForm">
         <input type="hidden" id="editId">
         
@@ -87,7 +89,6 @@
           </select>
         </div>
 
-        <!-- Для простоты селекты объектов и помещений (в будущем сделаем динамику) -->
         <div class="form-group">
           <label>Объект ID (временно)</label>
           <input type="text" id="hSite" placeholder="UUID объекта">
@@ -97,6 +98,7 @@
           <input type="text" id="hRoom" placeholder="UUID помещения">
         </div>
 
+        <!-- type="button" чтобы форма не перезагружала страницу -->
         <button type="submit" class="btn-primary">Сохранить</button>
       </form>
     </div>

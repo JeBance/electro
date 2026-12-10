@@ -6,33 +6,37 @@ import * as api from './api.js';
 let state = createInitialState();
 let lastServerId = 0;
 let isSyncing = false;
-let currentTab = 'heaters'; // 'heaters' | 'rooms'
+let currentTab = 'heaters';
 let currentFilter = 'all';
 
-// ===== Инициализация =====
-async function init() {
+// Инициализация при загрузке
+document.addEventListener('DOMContentLoaded', async () => {
   const token = localStorage.getItem('electro_auth');
   if (!token) {
     document.getElementById('loginScreen').classList.remove('hidden');
+    document.getElementById('mainScreen').classList.add('hidden');
     return;
   }
+  
+  document.getElementById('loginScreen').classList.add('hidden');
   document.getElementById('mainScreen').classList.remove('hidden');
   
-  // Загружаем локальное состояние
-  const savedState = await db.loadStateFromDB();
-  if (savedState) state = savedState;
-  
-  lastServerId = await db.getMeta('lastServerId') || 0;
+  try {
+    const savedState = await db.loadStateFromDB();
+    if (savedState) state = savedState;
+    lastServerId = await db.getMeta('lastServerId') || 0;
+  } catch (e) {
+    console.error("Ошибка загрузки из БД:", e);
+  }
   
   render();
   updateStatusBar();
   
-  // Пробуем синхронизироваться при запуске
   if (navigator.onLine) sync();
-}
+});
 
-// ===== Синхронизация =====
-async function sync() {
+// Синхронизация
+window.sync = async function() {
   if (isSyncing) return;
   if (!navigator.onLine) return updateStatusBar('offline');
 
@@ -46,9 +50,15 @@ async function sync() {
       const res = await api.fetchLog(lastServerId);
       if (res.ops && res.ops.length > 0) {
         for (const opRecord of res.ops) {
-          const parsed = JSON.parse(opRecord.data);
-          applyOp(state, { type: parsed.op, payload: parsed.payload });
-          lastServerId = Math.max(lastServerId, opRecord.id);
+          try {
+            const parsed = JSON.parse(opRecord.data);
+            // Проверяем формат: если это старый формат test.html, пропускаем
+            if (!parsed.op || !parsed.payload) continue;
+            applyOp(state, { type: parsed.op, payload: parsed.payload });
+            lastServerId = Math.max(lastServerId, opRecord.id);
+          } catch(err) {
+            console.warn("Ошибка парсинга операции", opRecord);
+          }
         }
         hasMore = res.hasMore;
       } else {
@@ -60,23 +70,9 @@ async function sync() {
     // 2. Отправляем outbox
     const outbox = await db.getOutbox();
     if (outbox.length > 0) {
-      // Отправляем пачками по 50
-      for (let i = 0; i < outbox.length; i += 50) {
-        const batch = outbox.slice(i, i + 50);
-        const res = await api.pushOps(batch);
-        if (res.success) {
-          await db.clearOutbox(batch.map(b => b.uuid));
-        }
-      }
-      // После отправки скачиваем еще раз, чтобы получить серверные ID для только что отправленных
-      const res = await api.fetchLog(lastServerId);
-      if (res.ops) {
-        for (const opRecord of res.ops) {
-          const parsed = JSON.parse(opRecord.data);
-          applyOp(state, { type: parsed.op, payload: parsed.payload });
-          lastServerId = Math.max(lastServerId, opRecord.id);
-        }
-        await db.setMeta('lastServerId', lastServerId);
+      const res = await api.pushOps(outbox);
+      if (res.success) {
+        await db.clearOutbox(outbox.map(b => b.uuid));
       }
     }
 
@@ -89,22 +85,28 @@ async function sync() {
   } finally {
     isSyncing = false;
   }
-}
+};
 
-// ===== Действия (Логин/Выход) =====
+// Логин
 window.login = async () => {
   const token = document.getElementById('tokenInput').value.trim();
   if (!token) return;
-  // Проверка токена
+  
+  const btn = document.querySelector('#loginScreen button');
+  btn.textContent = 'Проверка...';
+  btn.disabled = true;
+
   try {
-    await fetch('https://electro-api.oleg-prudkov.workers.dev/api/ops?after=0&limit=1', {
+    const r = await fetch('https://electro-api.oleg-prudkov.workers.dev/api/ops?after=0&limit=1', {
       headers: { 'x-auth-token': token }
-    }).then(r => { if (!r.ok) throw new Error('Неверный токен'); });
-    
+    });
+    if (!r.ok) throw new Error('Неверный токен');
     localStorage.setItem('electro_auth', token);
     location.reload();
   } catch (e) {
     document.getElementById('loginError').textContent = e.message;
+    btn.textContent = 'Войти';
+    btn.disabled = false;
   }
 };
 
@@ -113,29 +115,30 @@ window.logout = () => {
   location.reload();
 };
 
-// ===== Локальные операции =====
+// Локальные операции
 async function saveLocalOp(op) {
-  // 1. Сохраняем в базу
-  await db.addOpToOutbox(op);
-  // 2. Применяем к состоянию в памяти
-  applyOp(state, op);
-  // 3. Сохраняем снапшот состояния
-  await db.saveStateToDB(state);
-  // 4. Перерисовываем
-  render();
-  // 5. Пробуем отправить
-  if (navigator.onLine) sync();
+  try {
+    await db.addOpToOutbox(op);
+    applyOp(state, op);
+    await db.saveStateToDB(state);
+    render();
+    if (navigator.onLine) sync();
+  } catch (e) {
+    console.error("Ошибка при локальном сохранении:", e);
+    alert("Ошибка сохранения: " + e.message);
+  }
 }
 
-// ===== UI Рендеринг =====
+// Рендер таблицы
 function render() {
   const tbody = document.getElementById('tableBody');
   const thead = document.getElementById('tableHead');
+  if(!tbody || !thead) return;
+  
   tbody.innerHTML = '';
   
   if (currentTab === 'heaters') {
-    thead.innerHTML = `<tr><th>Инв. №</th><th>Наименование</th><th>Объект</th><th>Помещение</th><th>Мощность</th><th>Статус</th><th></th></tr>`;
-    
+    thead.innerHTML = `<tr><th>Инв. №</th><th>Наименование</th><th>Мощность</th><th>Статус</th><th></th></tr>`;
     let list = getActiveHeatersList(state);
     
     // Фильтры
@@ -143,12 +146,15 @@ function render() {
     if (search) {
       list = list.filter(h => 
         (h.name || '').toLowerCase().includes(search) || 
-        (h.invNumber || '').toLowerCase().includes(search) ||
-        (h.serialNumber || '').toLowerCase().includes(search)
+        (h.invNumber || '').toLowerCase().includes(search)
       );
     }
     if (currentFilter !== 'all') {
       list = list.filter(h => h.status === currentFilter);
+    }
+
+    if(list.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:gray;">Нет данных</td></tr>`;
     }
 
     for (const h of list) {
@@ -156,46 +162,27 @@ function render() {
       tr.innerHTML = `
         <td><span class="badge" style="background:var(--primary);color:#000">${h.invNumber || '—'}</span></td>
         <td>${h.name}</td>
-        <td>${h.siteName}</td>
-        <td>${h.roomName}</td>
         <td>${h.powerW ? h.powerW + ' Вт' : '—'}</td>
         <td><span class="badge badge-${h.status}">${getStatusText(h.status)}</span></td>
         <td>
-          <button class="btn-icon" onclick="editHeater('${h.id}')">✏️</button>
           <button class="btn-icon" onclick="deleteHeater('${h.id}')">🗑️</button>
         </td>
       `;
       tbody.appendChild(tr);
     }
   } else if (currentTab === 'rooms') {
-    thead.innerHTML = `<tr><th>Название</th><th>Тип</th><th>Объект</th><th></th></tr>`;
-    
-    const rooms = Object.values(state.rooms).filter(r => !r.deleted);
-    for (const r of rooms) {
-      const site = state.sites[r.siteId];
-      const tr = document.createElement('tr');
-      tr.innerHTML = `
-        <td>${r.name} ${r.number ? `(${r.number})` : ''}</td>
-        <td>${getRoomKindText(r.kind)}</td>
-        <td>${site ? site.name : '—'}</td>
-        <td><button class="btn-icon" onclick="deleteRoom('${r.id}')">🗑️</button></td>
-      `;
-      tbody.appendChild(tr);
-    }
+    // ... (заглушка для комнат)
+    thead.innerHTML = `<tr><th>Название</th><th>Тип</th><th>Объект</th></tr>`;
+    tbody.innerHTML = `<tr><td colspan="3" style="text-align:center;color:gray;">Раздел в разработке</td></tr>`;
   }
 }
 
-// Вспомогательные функции форматирования
 function getStatusText(status) {
   const map = { active: 'Активен', repair: 'Ремонт', warehouse: 'Склад', written_off: 'Списан' };
   return map[status] || status;
 }
-function getRoomKindText(kind) {
-  const map = { wagon: 'Вагон', room: 'Комната', building: 'Здание', other: 'Другое' };
-  return map[kind] || '—';
-}
 
-// ===== UI Обработчики =====
+// Вкладки и фильтры
 window.switchTab = (tab) => {
   currentTab = tab;
   document.querySelectorAll('.tabs button').forEach(b => b.classList.remove('active'));
@@ -212,8 +199,9 @@ window.setFilter = (f) => {
 
 document.getElementById('searchInput')?.addEventListener('input', render);
 
-// Модалка добавления обогревателя
+// Модалка
 window.openAddModal = () => {
+  console.log("Открытие модалки");
   document.getElementById('modalTitle').textContent = 'Добавить обогреватель';
   document.getElementById('editId').value = '';
   document.getElementById('heaterForm').reset();
@@ -224,48 +212,49 @@ window.closeModal = () => {
   document.getElementById('heaterModal').classList.add('hidden');
 };
 
-// Сохранение обогревателя из формы
-document.getElementById('heaterForm')?.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const id = document.getElementById('editId').value || crypto.randomUUID();
-  const isEdit = !!document.getElementById('editId').value;
-  
-  const payload = {
-    id,
-    name: document.getElementById('hName').value,
-    invNumber: document.getElementById('hInv').value,
-    status: document.getElementById('hStatus').value,
-    powerW: parseInt(document.getElementById('hPower').value) || null,
-    siteId: document.getElementById('hSite').value || null,
-    roomId: document.getElementById('hRoom').value || null,
-  };
+// Обработка формы
+const form = document.getElementById('heaterForm');
+if (form) {
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault(); // Отменяем перезагрузку страницы
+    console.log("Форма отправлена");
+    
+    const id = crypto.randomUUID();
+    const name = document.getElementById('hName').value;
+    if(!name) return alert("Введите наименование");
 
-  if (isEdit) {
-    await saveLocalOp({ type: 'heater.update', payload: { id, patch: payload } });
-  } else {
+    const payload = {
+      id,
+      name,
+      invNumber: document.getElementById('hInv').value || null,
+      status: document.getElementById('hStatus').value,
+      powerW: parseInt(document.getElementById('hPower').value) || null,
+      siteId: document.getElementById('hSite').value || null,
+      roomId: document.getElementById('hRoom').value || null,
+    };
+
+    console.log("Сохранение операции:", payload);
+    
+    // Вызываем сохранение
     await saveLocalOp({ type: 'heater.create', payload });
-  }
-  closeModal();
-});
+    
+    // Закрываем модалку
+    closeModal();
+  });
+}
 
-// Удаление
 window.deleteHeater = async (id) => {
   if (confirm('Удалить обогреватель?')) {
     await saveLocalOp({ type: 'heater.delete', payload: { id } });
   }
 };
 
-// Статусбар
 function updateStatusBar(forceState, message) {
   const el = document.getElementById('statusBar');
   if (!el) return;
   
-  if (forceState === 'offline') el.innerHTML = `🔴 Офлайн (изменения сохраняются локально)`;
+  if (forceState === 'offline') el.innerHTML = `🔴 Офлайн`;
   else if (forceState === 'syncing') el.innerHTML = `🟡 Синхронизация...`;
-  else if (forceState === 'error') el.innerHTML = `⚠️ Ошибка синхронизации: ${message}`;
-  else el.innerHTML = `🟢 Онлайн, синхронизировано`;
+  else if (forceState === 'error') el.innerHTML = `⚠️ Ошибка: ${message}`;
+  else el.innerHTML = `🟢 Синхронизировано`;
 }
-
-// Запуск
-document.addEventListener('DOMContentLoaded', init);
-window.addEventListener('online', () => sync());
