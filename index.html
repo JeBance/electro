@@ -28,6 +28,7 @@
         <button id="tab-rooms" onclick="switchTab('rooms')">Помещения</button>
       </div>
       <div class="actions">
+        <button class="btn-sync" onclick="window.print()" style="background:var(--text-muted); color:#000;">🖨️ Печать</button>
         <button class="btn-sync" onclick="sync()">Синхронизировать</button>
         <button style="background:var(--danger);color:#fff;padding:8px 16px;" onclick="logout()">Выйти</button>
       </div>
@@ -49,26 +50,20 @@
     </div>
 
     <div id="fab-container" style="position:fixed; bottom:80px; right:20px; display:flex; flex-direction:column; gap:10px; z-index: 100;">
-      <!-- Кнопка для помещений (показывается только на вкладке комнат) -->
-      <button id="fab-rooms" class="btn-primary hidden" style="width:60px; height:60px; border-radius:50%; font-size:20px; box-shadow:0 5px 15px rgba(0,0,0,0.5);" onclick="openAddRoomModal()">+</button>
-      <button id="fab-sites" class="btn-primary hidden" style="width:60px; height:60px; border-radius:50%; font-size:20px; box-shadow:0 5px 15px rgba(0,0,0,0.5); background:var(--warning);" onclick="openAddSiteModal()">🏢</button>
-      <!-- Кнопка для обогревателей -->
-      <button id="fab-heaters" class="btn-primary" style="width:60px; height:60px; border-radius:50%; font-size:24px; box-shadow:0 5px 15px rgba(0,0,0,0.5);" onclick="openAddModal()">+</button>
+      <button id="fab-rooms" class="btn-primary hidden" style="width:60px; height:60px; border-radius:50%; font-size:20px;" onclick="openAddRoomModal()">+</button>
+      <button id="fab-sites" class="btn-primary hidden" style="width:60px; height:60px; border-radius:50%; font-size:20px; background:var(--warning);" onclick="openAddSiteModal()">🏢</button>
+      <button id="fab-heaters" class="btn-primary" style="width:60px; height:60px; border-radius:50%; font-size:24px;" onclick="openAddModal()">+</button>
     </div>
   </div>
 
-  <!-- МОДАЛКА -->
+  <!-- МОДАЛКА ФОРМЫ ОБОГРЕВАТЕЛЯ -->
   <div id="heaterModal" class="modal-overlay hidden">
     <div class="modal-content">
       <div class="modal-header">
         <h3 id="modalTitle">Добавить обогреватель</h3>
-        <button onclick="closeModal()" class="btn-icon" style="color:#fff; font-size:20px;">✕</button>
+        <button onclick="closeModal('heaterModal')" class="btn-icon" style="color:#fff; font-size:20px;">✕</button>
       </div>
-      
-      <!-- Форма без action, с id -->
       <form id="heaterForm">
-        <input type="hidden" id="editId">
-        
         <div class="form-group">
           <label>Марка, наименование</label>
           <input type="text" id="hName" required placeholder="Например: ОБП-1200">
@@ -80,19 +75,36 @@
             <input type="text" id="hInv">
           </div>
           <div class="form-group">
+            <label>Заводской №</label>
+            <input type="text" id="hSerial">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Исполнение (Тип)</label>
+          <select id="hKind">
+            <option value="oil">Радиатор масляный</option>
+            <option value="convector">Конвектор</option>
+            <option value="curtain">Тепловая завеса</option>
+            <option value="gun">Тепловая пушка</option>
+            <option value="other">Другое</option>
+          </select>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>Напряжение, В</label>
+            <input type="text" id="hVoltage" value="220">
+          </div>
+          <div class="form-group">
             <label>Мощность, Вт</label>
             <input type="number" id="hPower">
           </div>
         </div>
 
         <div class="form-group">
-          <label>Статус</label>
-          <select id="hStatus">
-            <option value="active">Активен</option>
-            <option value="repair">В ремонте</option>
-            <option value="warehouse">На складе</option>
-            <option value="written_off">Списан</option>
-          </select>
+          <label>Нагревательный элемент</label>
+          <input type="text" id="hElement" value="ТЭН">
         </div>
 
         <div class="form-group">
@@ -108,15 +120,60 @@
           </select>
         </div>
 
-        <!-- type="button" чтобы форма не перезагружала страницу -->
+        <div class="form-row">
+          <div class="form-group">
+            <label>Дата изготовления</label>
+            <input type="date" id="hManufactured">
+          </div>
+          <div class="form-group">
+            <label>Дата вывода (конец срока)</label>
+            <input type="date" id="hExpires">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Статус</label>
+          <select id="hStatus">
+            <option value="active">Активен</option>
+            <option value="repair">В ремонте</option>
+            <option value="warehouse">На складе</option>
+            <option value="written_off">Списан</option>
+          </select>
+        </div>
+
         <button type="submit" class="btn-primary">Сохранить</button>
       </form>
     </div>
   </div>
 
-  <!-- СТАТУСБАР -->
-  <div id="statusBar" class="status-bar">Загрузка...</div>
+  <!-- МОДАЛКА ДЕТАЛЕЙ ОБОГРЕВАТЕЛЯ -->
+  <div id="detailModal" class="modal-overlay hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="detailTitle">Информация</h3>
+        <button onclick="closeModal('detailModal')" class="btn-icon" style="color:#fff; font-size:20px;">✕</button>
+      </div>
+      
+      <div class="detail-grid" id="detailGrid">
+        <!-- Заполняется через JS -->
+      </div>
 
+      <div style="margin-bottom: 5px; color:var(--text-muted);">Изменить статус:</div>
+      <div class="status-buttons" id="statusButtons">
+        <button onclick="quickStatus('active')">🟢 Активен</button>
+        <button onclick="quickStatus('repair')">🟡 Ремонт</button>
+        <button onclick="quickStatus('warehouse')">🔵 Склад</button>
+        <button onclick="quickStatus('written_off')">🔴 Списан</button>
+      </div>
+
+      <div style="display:flex; gap:10px;">
+        <button class="btn-primary" style="background:var(--panel); color:var(--text); border:1px solid var(--border);" onclick="editFromDetail()">Редактировать</button>
+        <button class="btn-primary" style="background:var(--danger);" onclick="deleteFromDetail()">Удалить</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="statusBar" class="status-bar">Загрузка...</div>
   <script type="module" src="app.js"></script>
 </body>
 </html>
