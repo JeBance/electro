@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Электро — учёт обогревателей</title>
+<style>
+  *{box-sizing:border-box}
+  body{font-family:-apple-system,"Segoe UI",Roboto,sans-serif;max-width:820px;margin:2rem auto;padding:0 1rem;background:#f5f5f5;color:#333}
+  .card{background:#fff;padding:1.4rem;border-radius:8px;box-shadow:0 2px 4px rgba(0,0,0,.1);margin-bottom:1rem}
+  h2{margin-top:0;color:#1a1a2e;font-size:1.15rem}
+  label{display:block;margin-bottom:.4rem;font-weight:600;font-size:.9rem}
+  input[type=password]{width:100%;padding:.7rem;margin-bottom:.9rem;border:1px solid #ccc;border-radius:4px;font-family:monospace;font-size:1rem}
+  button{padding:.7rem 1.4rem;border:none;border-radius:4px;cursor:pointer;font-weight:600;font-size:.95rem}
+  button:disabled{opacity:.6;cursor:default}
+  .btn-primary{background:#3498db;color:#fff}
+  .btn-danger{background:#e74c3c;color:#fff}
+  .msg{padding:.8rem 1rem;border-radius:4px;margin-bottom:1rem;font-size:.9rem}
+  .msg-err{background:#fdecea;color:#b71c1c;border-left:4px solid #e74c3c}
+  .msg-warn{background:#fff3cd;color:#856404;border-left:4px solid #ffc107}
+  .msg-ok{background:#e8f5e9;color:#1b5e20;border-left:4px solid #2ecc71}
+  .hidden{display:none}
+  .muted{color:#777;font-size:.85rem;margin-top:.4rem}
+  .status-row{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap}
+</style>
+</head>
+<body>
+
+<!-- ЭКРАН 1: ВХОД -->
+<div class="card" id="loginCard">
+  <h2>Вход в систему</h2>
+  <p class="muted">Введите токен доступа. Он будет сохранён в этом браузере.</p>
+  <div class="msg msg-err hidden" id="loginError"></div>
+  <div class="msg msg-warn hidden" id="loginWarning"></div>
+  <label for="tokenInput">x-auth-token</label>
+  <input type="password" id="tokenInput" placeholder="••••••••••••••••" autocomplete="off">
+  <button class="btn-primary" id="loginBtn" onclick="login()">Войти</button>
+</div>
+
+<!-- ЭКРАН 2: РАБОЧАЯ ЧАСТЬ -->
+<div class="card hidden" id="appCard">
+  <div class="status-row">
+    <h2 style="margin:0">Электро — учёт обогревателей</h2>
+    <button class="btn-danger" onclick="logout('Вы вышли из системы.')">Выйти</button>
+  </div>
+  <p class="muted" id="sessionInfo"></p>
+  <div class="msg msg-ok" id="appInfo">Готово к работе.</div>
+</div>
+
+<script>
+  // ============ Конфигурация ============
+  const API_URL         = 'https://electro-api.oleg-prudkov.workers.dev';
+  const TOKEN_KEY       = 'electro_auth';       // { token, savedAt }
+  const SESSION_TTL_MS  = 7 * 24 * 60 * 60 * 1000; // 7 дней
+
+  const $ = id => document.getElementById(id);
+
+  // ============ Работа с хранилищем ============
+  function readSession(){
+    const raw = localStorage.getItem(TOKEN_KEY);
+    if (!raw) return null;
+
+    let session;
+    try {
+      session = JSON.parse(raw);
+    } catch {
+      // Старый формат: голая строка токена. Конвертируем, считая, что сессия только что создана.
+      // Если нужна более строгая политика — просто удаляйте старую запись:
+      // localStorage.removeItem(TOKEN_KEY); return null;
+      session = { token: raw, savedAt: Date.now() };
+      localStorage.setItem(TOKEN_KEY, JSON.stringify(session));
+    }
+
+    if (!session || typeof session.token !== 'string' || !session.token) return null;
+    if (typeof session.savedAt !== 'number') session.savedAt = Date.now();
+
+    return session;
+  }
+
+  function isExpired(session){
+    return Date.now() - session.savedAt > SESSION_TTL_MS;
+  }
+
+  function saveSession(token){
+    localStorage.setItem(TOKEN_KEY, JSON.stringify({ token, savedAt: Date.now() }));
+  }
+
+  function clearSession(){
+    localStorage.removeItem(TOKEN_KEY);
+  }
+
+  function formatRemaining(ms){
+    if (ms <= 0) return 'истекла';
+    const d = Math.floor(ms / 86400000);
+    const h = Math.floor((ms % 86400000) / 3600000);
+    const m = Math.floor((ms % 3600000) / 60000);
+    if (d > 0) return `${d} д ${h} ч`;
+    if (h > 0) return `${h} ч ${m} мин`;
+    return `${m} мин`;
+  }
+
+  // ============ Обёртка над fetch ============
+  // Любой 401 => сессия истекла/отозвана => logout с сообщением.
+  // 403 НЕ трогаем: это ошибка Origin, а не токена.
+  async function apiFetch(path, options = {}){
+    const session = readSession();
+    if (!session){
+      logout('Сессия истекла. Войдите заново.');
+      throw new Error('No session');
+    }
+    if (isExpired(session)){
+      logout('Срок действия сессии истёк. Войдите заново.');
+      throw new Error('Session expired');
+    }
+
+    const headers = Object.assign({}, options.headers || {}, {
+      'x-auth-token': session.token,
+    });
+
+    const response = await fetch(`${API_URL}${path}`, Object.assign({}, options, { headers }));
+
+    if (response.status === 401){
+      logout('Сессия истекла или токен отозван. Войдите заново.');
+      throw new Error('Unauthorized');
+    }
+
+    return response;
+  }
+
+  // ============ Экраны ============
+  function showLogin(message, kind = 'err'){
+    $('loginCard').classList.remove('hidden');
+    $('appCard').classList.add('hidden');
+
+    $('loginError').classList.add('hidden');
+    $('loginWarning').classList.add('hidden');
+
+    if (message){
+      const el = kind === 'warn' ? $('loginWarning') : $('loginError');
+      el.textContent = message;
+      el.classList.remove('hidden');
+    }
+  }
+
+  function showApp(session){
+    $('loginCard').classList.add('hidden');
+    $('appCard').classList.remove('hidden');
+    $('loginError').classList.add('hidden');
+    $('loginWarning').classList.add('hidden');
+
+    const remaining = SESSION_TTL_MS - (Date.now() - session.savedAt);
+    $('sessionInfo').textContent = `Сессия активна. До истечения: ${formatRemaining(remaining)}.`;
+  }
+
+  // ============ Логин / логаут ============
+  async function checkToken(token){
+    const r = await fetch(`${API_URL}/api/ops?after=0&limit=1`, {
+      method: 'GET',
+      headers: { 'x-auth-token': token },
+    });
+
+    if (r.status === 401) return { ok:false, reason:'Неверный токен.' };
+    if (r.status === 403) return { ok:false, reason:'Доступ запрещён (проверьте Origin).' };
+    if (!r.ok)            return { ok:false, reason:`Сервер вернул ${r.status} ${r.statusText}.` };
+
+    let body;
+    try { body = await r.json(); }
+    catch { return { ok:false, reason:'Сервер вернул не-JSON ответ.' }; }
+
+    return body && body.success === true
+      ? { ok:true }
+      : { ok:false, reason:'Неожиданный ответ сервера.' };
+  }
+
+  async function login(){
+    const btn   = $('loginBtn');
+    const input = $('tokenInput');
+    const token = input.value.trim();
+
+    $('loginError').classList.add('hidden');
+    $('loginWarning').classList.add('hidden');
+
+    if (!token){
+      showLogin('Введите токен.');
+      return;
+    }
+
+    btn.disabled    = true;
+    btn.textContent = 'Проверка…';
+
+    try {
+      const res = await checkToken(token);
+      if (!res.ok){
+        showLogin(res.reason);
+        return;
+      }
+      saveSession(token);
+      input.value = '';
+      showApp(readSession());
+    } catch (e) {
+      showLogin('Сеть недоступна: ' + e.message);
+    } finally {
+      btn.disabled    = false;
+      btn.textContent = 'Войти';
+    }
+  }
+
+  function logout(message, kind = 'warn'){
+    clearSession();
+    showLogin(message, kind);
+  }
+
+  // ============ Инициализация ============
+  function init(){
+    const session = readSession();
+
+    if (session){
+      if (isExpired(session)){
+        logout('Срок действия сессии истёк. Войдите заново.');
+      } else {
+        // По требованию: есть валидный по TTL токен — показываем приложение без обращения к серверу.
+        showApp(session);
+      }
+    } else {
+      showLogin();
+    }
+
+    $('tokenInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter') login();
+    });
+
+    // Если вкладка была в фоне дольше TTL — при возврате разлогиниваем.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') return;
+      const s = readSession();
+      if (s && isExpired(s)) logout('Срок действия сессии истёк. Войдите заново.');
+    });
+  }
+
+  init();
+</script>
+</body>
+</html>
