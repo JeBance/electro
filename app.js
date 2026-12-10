@@ -98,6 +98,21 @@ async function saveLocalOp(op) {
   } catch (e) { alert("Ошибка сохранения: " + e.message); }
 }
 
+// Автоматический расчет даты (+10 лет)
+window.calculateExpiryDate = () => {
+  const manDate = document.getElementById('hManufactured').value;
+  if (!manDate) return;
+  
+  const d = new Date(manDate);
+  d.setFullYear(d.getFullYear() + 10);
+  
+  // Форматируем обратно в YYYY-MM-DD для инпута
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  document.getElementById('hExpires').value = `${yyyy}-${mm}-${dd}`;
+};
+
 // Рендер таблицы
 function render() {
   const tbody = document.getElementById('tableBody');
@@ -241,7 +256,10 @@ document.getElementById('heaterForm')?.addEventListener('submit', async (e) => {
   };
 
   if (isEdit) {
-    await saveLocalOp({ type: 'heater.update', payload: { id, patch: payload } });
+    // Убираем id из patch, чтобы не затереть ключ
+    const patch = { ...payload };
+    delete patch.id;
+    await saveLocalOp({ type: 'heater.update', payload: { id, patch } });
   } else {
     await saveLocalOp({ type: 'heater.create', payload });
   }
@@ -493,7 +511,9 @@ document.getElementById('roomForm')?.addEventListener('submit', async (e) => {
   if (!payload.siteId || !payload.name) return alert("Заполните обязательные поля");
 
   if (isEdit) {
-    await saveLocalOp({ type: 'room.update', payload: { id: payload.id, patch: payload } });
+    const patch = { ...payload };
+    delete patch.id;
+    await saveLocalOp({ type: 'room.update', payload: { id: payload.id, patch } });
   } else {
     await saveLocalOp({ type: 'room.create', payload });
   }

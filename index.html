@@ -125,10 +125,11 @@
         <div class="form-row">
           <div class="form-group">
             <label>Дата изготовления</label>
-            <input type="date" id="hManufactured">
+            <!-- Добавлен onchange -->
+            <input type="date" id="hManufactured" onchange="calculateExpiryDate()">
           </div>
           <div class="form-group">
-            <label>Дата вывода</label>
+            <label>Дата вывода (+10 лет)</label>
             <input type="date" id="hExpires">
           </div>
         </div>
