@@ -48,7 +48,13 @@
       </table>
     </div>
 
-    <button class="btn-primary" style="position:fixed; bottom:80px; right:20px; width:60px; height:60px; border-radius:50%; font-size:24px; box-shadow:0 5px 15px rgba(0,0,0,0.5); z-index: 100;" onclick="openAddModal()">+</button>
+    <div id="fab-container" style="position:fixed; bottom:80px; right:20px; display:flex; flex-direction:column; gap:10px; z-index: 100;">
+      <!-- Кнопка для помещений (показывается только на вкладке комнат) -->
+      <button id="fab-rooms" class="btn-primary hidden" style="width:60px; height:60px; border-radius:50%; font-size:20px; box-shadow:0 5px 15px rgba(0,0,0,0.5);" onclick="openAddRoomModal()">+</button>
+      <button id="fab-sites" class="btn-primary hidden" style="width:60px; height:60px; border-radius:50%; font-size:20px; box-shadow:0 5px 15px rgba(0,0,0,0.5); background:var(--warning);" onclick="openAddSiteModal()">🏢</button>
+      <!-- Кнопка для обогревателей -->
+      <button id="fab-heaters" class="btn-primary" style="width:60px; height:60px; border-radius:50%; font-size:24px; box-shadow:0 5px 15px rgba(0,0,0,0.5);" onclick="openAddModal()">+</button>
+    </div>
   </div>
 
   <!-- МОДАЛКА -->
@@ -90,12 +96,16 @@
         </div>
 
         <div class="form-group">
-          <label>Объект ID (временно)</label>
-          <input type="text" id="hSite" placeholder="UUID объекта">
+          <label>Объект</label>
+          <select id="hSite" onchange="updateRoomSelect()">
+            <option value="">-- Выберите объект --</option>
+          </select>
         </div>
         <div class="form-group">
-          <label>Помещение ID (временно)</label>
-          <input type="text" id="hRoom" placeholder="UUID помещения">
+          <label>Помещение</label>
+          <select id="hRoom">
+            <option value="">-- Выберите помещение --</option>
+          </select>
         </div>
 
         <!-- type="button" чтобы форма не перезагружала страницу -->
