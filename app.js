@@ -8,6 +8,8 @@ let isSyncing = false;
 let currentTab = 'heaters';
 let currentFilter = 'all';
 let currentDetailId = null;
+let sortField = 'invNumber'; // Поле для сортировки
+let sortAsc = true;          // Направление
 
 // Инициализация
 document.addEventListener('DOMContentLoaded', async () => {
@@ -102,15 +104,23 @@ async function saveLocalOp(op) {
 window.calculateExpiryDate = () => {
   const manDate = document.getElementById('hManufactured').value;
   if (!manDate) return;
-  
   const d = new Date(manDate);
   d.setFullYear(d.getFullYear() + 10);
-  
-  // Форматируем обратно в YYYY-MM-DD для инпута
   const yyyy = d.getFullYear();
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   const dd = String(d.getDate()).padStart(2, '0');
   document.getElementById('hExpires').value = `${yyyy}-${mm}-${dd}`;
+};
+
+// Клик по заголовку таблицы
+window.sortBy = (field) => {
+  if (sortField === field) {
+    sortAsc = !sortAsc; // Меняем направление
+  } else {
+    sortField = field;
+    sortAsc = true; // Новое поле - по возрастанию
+  }
+  render();
 };
 
 // Рендер таблицы
@@ -121,11 +131,47 @@ function render() {
   tbody.innerHTML = '';
   
   if (currentTab === 'heaters') {
-    thead.innerHTML = `<tr><th>Инв. №</th><th>Наименование</th><th>Объект / Помещение</th><th>Мощность</th><th>Статус</th></tr>`;
+    // Рендер заголовков со стрелочками
+    const arrow = (field) => sortField === field ? (sortAsc ? ' ▲' : ' ▼') : '';
+    thead.innerHTML = `
+      <tr>
+        <th class="sortable" onclick="sortBy('invNumber')">Инв. №${arrow('invNumber')}</th>
+        <th class="sortable" onclick="sortBy('name')">Наименование${arrow('name')}</th>
+        <th>Объект / Помещение</th>
+        <th class="sortable" onclick="sortBy('powerW')">Мощность${arrow('powerW')}</th>
+        <th class="sortable" onclick="sortBy('status')">Статус${arrow('status')}</th>
+      </tr>
+    `;
+
     let list = getActiveHeatersList(state);
     const search = document.getElementById('searchInput').value.toLowerCase();
     if (search) list = list.filter(h => (h.name||'').toLowerCase().includes(search) || (h.invNumber||'').toLowerCase().includes(search));
     if (currentFilter !== 'all') list = list.filter(h => h.status === currentFilter);
+
+    // Сортировка
+    list.sort((a, b) => {
+      let valA = a[sortField];
+      let valB = b[sortField];
+
+      // Обработка null/undefined
+      if (valA == null) valA = '';
+      if (valB == null) valB = '';
+
+      // Специальная логика для инвентарного номера (чтобы 2 шло до 10)
+      if (sortField === 'invNumber') {
+        const numA = parseInt(valA) || 0;
+        const numB = parseInt(valB) || 0;
+        return sortAsc ? numA - numB : numB - numA;
+      }
+
+      // Строковое сравнение
+      if (typeof valA === 'string' && typeof valB === 'string') {
+        return sortAsc ? valA.localeCompare(valB, 'ru') : valB.localeCompare(valA, 'ru');
+      }
+
+      // Числовое сравнение
+      return sortAsc ? valA - valB : valB - valA;
+    });
 
     if(list.length === 0) tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:gray;">Нет данных</td></tr>`;
 
@@ -256,7 +302,6 @@ document.getElementById('heaterForm')?.addEventListener('submit', async (e) => {
   };
 
   if (isEdit) {
-    // Убираем id из patch, чтобы не затереть ключ
     const patch = { ...payload };
     delete patch.id;
     await saveLocalOp({ type: 'heater.update', payload: { id, patch } });
