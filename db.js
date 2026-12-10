@@ -41,10 +41,11 @@ export async function addOpToOutbox(op) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction('outbox', 'readwrite');
     const record = {
-      uuid: op.id, // Используем id операции как uuid
+      // Генерируем уникальный ID для самой операции в очереди
+      uuid: crypto.randomUUID(), 
       type: op.type,
       payload: op.payload,
-      localSeq: Date.now() + Math.random(), // Для сортировки
+      localSeq: Date.now() + Math.random(), 
       createdAt: new Date().toISOString()
     };
     tx.objectStore('outbox').put(record);
