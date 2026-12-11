@@ -10,7 +10,7 @@
   --border: #334155;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-body { background: var(--bg); color: var(--text); font-size: 14px; }
+body { background: var(--bg); color: var(--text); font-size: 13px; } /* Чуть меньше базовый шрифт */
 .hidden { display: none !important; }
 button { cursor: pointer; border: none; border-radius: 6px; font-weight: 600; transition: 0.2s; }
 button:active { transform: scale(0.98); }
@@ -22,36 +22,41 @@ input, select { background: var(--panel); border: 1px solid var(--border); color
 .login-box h2 { margin-bottom: 20px; text-align: center; }
 
 /* Шапка */
-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; background: var(--panel); padding: 10px 20px; border-radius: 8px; flex-wrap: wrap; gap: 10px; }
-.tabs { display: flex; gap: 10px; }
-.tabs button { background: transparent; color: var(--text-muted); padding: 8px 16px; }
+header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; background: var(--panel); padding: 10px 15px; border-radius: 8px; flex-wrap: wrap; gap: 10px; }
+.tabs { display: flex; gap: 5px; }
+.tabs button { background: transparent; color: var(--text-muted); padding: 8px 12px; font-size: 13px; }
 .tabs button.active { background: var(--primary); color: #000; }
-.actions { display: flex; gap: 10px; }
-.btn-sync { background: var(--success); color: #000; padding: 8px 16px; }
+.actions { display: flex; gap: 8px; }
+.btn-sync { background: var(--success); color: #000; padding: 8px 12px; font-size: 13px; }
 
 /* Фильтры */
-.filters { display: flex; gap: 10px; margin-bottom: 15px; flex-wrap: wrap; }
-.filters input { max-width: 300px; }
-.filter-btn { background: var(--panel); color: var(--text); padding: 8px 16px; border: 1px solid var(--border); }
+.filters { display: flex; gap: 8px; margin-bottom: 15px; flex-wrap: wrap; }
+.filters input { max-width: 250px; padding: 8px; font-size: 13px; }
+.filter-btn { background: var(--panel); color: var(--text); padding: 8px 12px; border: 1px solid var(--border); font-size: 13px; }
 .filter-btn.active { background: var(--primary); color: #000; border-color: var(--primary); }
 
 /* Таблица */
 .table-container { background: var(--panel); border-radius: 8px; overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; text-align: left; }
-th, td { padding: 12px 15px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; font-size: 13px; } /* Уменьшили padding */
 th { color: var(--text-muted); font-weight: 600; position: sticky; top: 0; background: var(--panel); }
 th.sortable { cursor: pointer; user-select: none; }
 th.sortable:hover { color: var(--text); background: rgba(255,255,255,0.05); }
-.sort-arrow { display: inline-block; margin-left: 5px; font-size: 12px; }
+.sort-arrow { display: inline-block; margin-left: 3px; font-size: 10px; }
 tr { cursor: pointer; transition: background 0.1s; }
 tr:hover { background: rgba(255,255,255,0.05); }
-.badge { padding: 4px 8px; border-radius: 6px; font-size: 12px; font-weight: bold; display: inline-block; }
+
+/* Ограничение ширины для текстовых полей */
+.col-name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+.col-kind { max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
+
+.badge { padding: 3px 6px; border-radius: 4px; font-size: 11px; font-weight: bold; display: inline-block; }
 .badge-inv { background: var(--primary); color: #000; }
 .badge-active { background: rgba(34, 197, 94, 0.2); color: var(--success); }
 .badge-repair { background: rgba(234, 179, 8, 0.2); color: var(--warning); }
 .badge-warehouse { background: rgba(56, 189, 248, 0.2); color: var(--primary); }
 .badge-written_off { background: rgba(239, 68, 68, 0.2); color: var(--danger); }
-.btn-icon { background: transparent; color: var(--text-muted); padding: 5px; font-size: 16px; }
+.btn-icon { background: transparent; color: var(--text-muted); padding: 5px; font-size: 14px; }
 .btn-icon:hover { color: var(--danger); }
 
 /* Модалки */
@@ -61,17 +66,17 @@ tr:hover { background: rgba(255,255,255,0.05); }
 @media(min-width: 768px) { .modal-content { border-radius: 12px; } }
 .modal-header { display: flex; justify-content: space-between; margin-bottom: 20px; }
 .form-group { margin-bottom: 15px; }
-.form-group label { display: block; margin-bottom: 5px; color: var(--text-muted); }
+.form-group label { display: block; margin-bottom: 5px; color: var(--text-muted); font-size: 13px; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
 .btn-primary { background: var(--primary); color: #000; padding: 12px; width: 100%; margin-top: 10px; }
 
 /* Карточка деталей */
-.detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; }
-.detail-item { background: rgba(255,255,255,0.05); padding: 10px; border-radius: 6px; }
-.detail-item .label { font-size: 12px; color: var(--text-muted); margin-bottom: 4px; }
-.detail-item .value { font-weight: 600; }
-.status-buttons { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
-.status-buttons button { padding: 8px 16px; background: var(--border); color: var(--text); flex: 1; }
+.detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; }
+.detail-item { background: rgba(255,255,255,0.05); padding: 8px; border-radius: 6px; }
+.detail-item .label { font-size: 11px; color: var(--text-muted); margin-bottom: 2px; }
+.detail-item .value { font-weight: 600; font-size: 13px; }
+.status-buttons { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
+.status-buttons button { padding: 8px; background: var(--border); color: var(--text); flex: 1; font-size: 13px; }
 .status-buttons button.active { outline: 2px solid var(--primary); }
 
 /* Статусбар */
@@ -83,7 +88,7 @@ tr:hover { background: rgba(255,255,255,0.05); }
   .screen { padding: 0; }
   header, .filters, #fab-container, .status-bar, .btn-icon, button { display: none !important; }
   .table-container { box-shadow: none; border: 1px solid #ccc; }
-  th, td { border-bottom: 1px solid #ccc; color: #000; }
+  th, td { border-bottom: 1px solid #ccc; color: #000; padding: 5px; }
   th { background: #f0f0f0; }
   .badge { border: 1px solid #000; color: #000; background: transparent; }
 }

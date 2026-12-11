@@ -31,14 +31,15 @@ export function createInitialState() {
 
 /**
  * Применяет одну операцию к состоянию (мутирует переданный объект state).
- * Для иммутабельности можно клонировать, но для IndexedDB проще мутировать.
  * 
  * @param {Object} state - Текущее состояние { sites, rooms, heaters }
  * @param {Object} op - Операция { type: 'heater.update', payload: { id, patch } }
+ * @param {String} serverTime - Время сервера (ISO строка) для поля received_at
  * @returns {Object} Обновленное состояние
  */
-export function applyOp(state, op) {
+export function applyOp(state, op, serverTime = null) {
   const { type, payload } = op;
+  const now = serverTime || new Date().toISOString();
 
   switch (type) {
     // ===== ОБЪЕКТЫ =====
@@ -81,7 +82,6 @@ export function applyOp(state, op) {
 
     case OP_TYPES.ROOM_UPDATE:
       if (state.rooms[payload.id] && !state.rooms[payload.id].deleted) {
-        // Применяем только разрешенные поля из patch
         const room = state.rooms[payload.id];
         const allowedFields = ['siteId', 'name', 'number', 'kind', 'note'];
         
@@ -124,6 +124,7 @@ export function applyOp(state, op) {
           roomId: payload.roomId || null,
           installationNote: payload.installationNote || null,
           
+          updatedAt: now, // Время создания
           deleted: false,
         };
       }
@@ -143,12 +144,14 @@ export function applyOp(state, op) {
             heater[field] = payload.patch[field];
           }
         }
+        heater.updatedAt = now; // Обновляем время изменения
       }
       break;
 
     case OP_TYPES.HEATER_DELETE:
       if (state.heaters[payload.id]) {
         state.heaters[payload.id].deleted = true;
+        state.heaters[payload.id].updatedAt = now;
       }
       break;
 
@@ -186,12 +189,5 @@ export function getActiveHeatersList(state) {
         siteName: site && !site.deleted ? site.name : '(объект удален)',
         roomName: room && !room.deleted ? room.name : '(помещение удалено)',
       };
-    })
-    .sort((a, b) => {
-      // Сортировка по умолчанию: по инв. номеру (как числа, если возможно), потом по имени
-      const invA = parseInt(a.invNumber) || 999999;
-      const invB = parseInt(b.invNumber) || 999999;
-      if (invA !== invB) return invA - invB;
-      return a.name.localeCompare(b.name);
     });
 }

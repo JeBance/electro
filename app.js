@@ -8,8 +8,8 @@ let isSyncing = false;
 let currentTab = 'heaters';
 let currentFilter = 'all';
 let currentDetailId = null;
-let sortField = 'invNumber'; // Поле для сортировки
-let sortAsc = true;          // Направление
+let sortField = 'invNumber'; // По умолчанию сортируем по инвентарному номеру
+let sortAsc = true;          // По возрастанию
 
 // Инициализация
 document.addEventListener('DOMContentLoaded', async () => {
@@ -48,7 +48,8 @@ window.sync = async function() {
           try {
             const parsed = JSON.parse(opRecord.data);
             if (!parsed.op || !parsed.payload) continue;
-            applyOp(state, { type: parsed.op, payload: parsed.payload });
+            // Передаем время сервера (received_at) в редьюсер
+            applyOp(state, { type: parsed.op, payload: parsed.payload }, opRecord.received_at);
             lastServerId = Math.max(lastServerId, opRecord.id);
           } catch(err) {}
         }
@@ -93,7 +94,8 @@ window.logout = () => { localStorage.removeItem('electro_auth'); location.reload
 async function saveLocalOp(op) {
   try {
     await db.addOpToOutbox(op);
-    applyOp(state, op);
+    // Для локального применения передаем текущее время
+    applyOp(state, op, new Date().toISOString());
     await db.saveStateToDB(state);
     render();
     if (navigator.onLine) sync();
@@ -115,10 +117,10 @@ window.calculateExpiryDate = () => {
 // Клик по заголовку таблицы
 window.sortBy = (field) => {
   if (sortField === field) {
-    sortAsc = !sortAsc; // Меняем направление
+    sortAsc = !sortAsc;
   } else {
     sortField = field;
-    sortAsc = true; // Новое поле - по возрастанию
+    sortAsc = true;
   }
   render();
 };
@@ -131,21 +133,32 @@ function render() {
   tbody.innerHTML = '';
   
   if (currentTab === 'heaters') {
-    // Рендер заголовков со стрелочками
     const arrow = (field) => sortField === field ? (sortAsc ? ' ▲' : ' ▼') : '';
+    
+    // Новый порядок и набор столбцов
     thead.innerHTML = `
       <tr>
         <th class="sortable" onclick="sortBy('invNumber')">Инв. №${arrow('invNumber')}</th>
         <th class="sortable" onclick="sortBy('name')">Наименование${arrow('name')}</th>
-        <th>Объект / Помещение</th>
-        <th class="sortable" onclick="sortBy('powerW')">Мощность${arrow('powerW')}</th>
+        <th>Помещение</th>
+        <th class="sortable" onclick="sortBy('serialNumber')">Зав. №${arrow('serialNumber')}</th>
+        <th>U, В</th>
+        <th class="sortable" onclick="sortBy('powerW')">P, Вт${arrow('powerW')}</th>
+        <th>Исполнение</th>
+        <th>Дата изг.</th>
+        <th>Дата вывода</th>
+        <th class="sortable" onclick="sortBy('updatedAt')">Изменён${arrow('updatedAt')}</th>
         <th class="sortable" onclick="sortBy('status')">Статус${arrow('status')}</th>
       </tr>
     `;
 
     let list = getActiveHeatersList(state);
     const search = document.getElementById('searchInput').value.toLowerCase();
-    if (search) list = list.filter(h => (h.name||'').toLowerCase().includes(search) || (h.invNumber||'').toLowerCase().includes(search));
+    if (search) list = list.filter(h => 
+      (h.name||'').toLowerCase().includes(search) || 
+      (h.invNumber||'').toLowerCase().includes(search) ||
+      (h.serialNumber||'').toLowerCase().includes(search)
+    );
     if (currentFilter !== 'all') list = list.filter(h => h.status === currentFilter);
 
     // Сортировка
@@ -153,39 +166,45 @@ function render() {
       let valA = a[sortField];
       let valB = b[sortField];
 
-      // Обработка null/undefined
       if (valA == null) valA = '';
       if (valB == null) valB = '';
 
-      // Специальная логика для инвентарного номера (чтобы 2 шло до 10)
       if (sortField === 'invNumber') {
         const numA = parseInt(valA) || 0;
         const numB = parseInt(valB) || 0;
         return sortAsc ? numA - numB : numB - numA;
       }
 
-      // Строковое сравнение
       if (typeof valA === 'string' && typeof valB === 'string') {
         return sortAsc ? valA.localeCompare(valB, 'ru') : valB.localeCompare(valA, 'ru');
       }
 
-      // Числовое сравнение
       return sortAsc ? valA - valB : valB - valA;
     });
 
-    if(list.length === 0) tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:gray;">Нет данных</td></tr>`;
+    if(list.length === 0) tbody.innerHTML = `<tr><td colspan="11" style="text-align:center;color:gray;">Нет данных</td></tr>`;
 
     for (const h of list) {
       const tr = document.createElement('tr');
       tr.onclick = (e) => {
         if(e.target.tagName !== 'BUTTON' && e.target.tagName !== 'SPAN') openDetail(h.id);
       };
-      const loc = `${h.siteName !== '(объект удален)' ? h.siteName : '—'} / ${h.roomName !== '(помещение удалено)' ? h.roomName : '—'}`;
+      
+      // Форматирование дат (отрезаем время)
+      const fmtDate = (iso) => iso ? new Date(iso).toLocaleDateString('ru-RU', {day: '2-digit', month: '2-digit', year: '2-digit'}) : '—';
+      const fmtDateTime = (iso) => iso ? new Date(iso).toLocaleString('ru-RU', {day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute:'2-digit'}).replace(',', '') : '—';
+      
       tr.innerHTML = `
         <td><span class="badge badge-inv">${h.invNumber || '—'}</span></td>
-        <td>${h.name}</td>
-        <td>${loc}</td>
-        <td>${h.powerW ? h.powerW + ' Вт' : '—'}</td>
+        <td class="col-name" title="${h.name}">${h.name}</td>
+        <td class="col-name" title="${h.roomName}">${h.roomName !== '(помещение удалено)' ? h.roomName : '—'}</td>
+        <td>${h.serialNumber || '—'}</td>
+        <td>${h.voltageV || '—'}</td>
+        <td>${h.powerW || '—'}</td>
+        <td class="col-kind" title="${getKindText(h.kind)}">${getKindText(h.kind)}</td>
+        <td>${fmtDate(h.manufacturedAt)}</td>
+        <td>${fmtDate(h.expiresAt)}</td>
+        <td style="font-size:11px; color:gray;">${fmtDateTime(h.updatedAt)}</td>
         <td><span class="badge badge-${h.status}">${getStatusText(h.status)}</span></td>
       `;
       tbody.appendChild(tr);
@@ -200,7 +219,7 @@ function render() {
       for (const s of sites) {
         const trSite = document.createElement('tr');
         trSite.style.background = 'rgba(255,255,255,0.05)';
-        trSite.innerHTML = `<td colspan="3" style="font-weight:bold; color:var(--primary); font-size:16px;">🏢 ${s.name}</td>
+        trSite.innerHTML = `<td colspan="3" style="font-weight:bold; color:var(--primary); font-size:15px;">🏢 ${s.name}</td>
           <td style="text-align:right;">
             <button class="btn-icon" onclick="event.stopPropagation(); editSite('${s.id}')">✏️</button>
             <button class="btn-icon" onclick="event.stopPropagation(); deleteSite('${s.id}')">🗑️</button>
