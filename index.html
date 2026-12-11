@@ -254,7 +254,7 @@
         <button onclick="closeModal('printModal')" class="btn-icon" style="color:#fff; font-size:20px;">✕</button>
       </div>
       <p style="color:var(--text-muted); margin-bottom:15px; font-size:13px;">
-        Заполните данные для шапки и подвала документа. Они сохранятся в этом браузере.
+        Заполните данные для шапки и подвала документа.
       </p>
       <div class="form-group">
         <label>Согласовано (должность)</label>
@@ -287,32 +287,38 @@
     </div>
   </div>
 
-<!-- СКРЫТЫЙ БЛОК ДЛЯ ПЕЧАТИ -->
-<div id="printBlock">
-  <div class="print-page">
-    <!-- Шапка (не таблица, а flex) -->
-    <div class="print-header">
-      <div class="print-head-left">
-        <div>Согласовано</div>
-        <div id="pAgreedBy">Начальник пожарной части</div>
-        <div class="print-line">"___" 202_ г.</div>
-      </div>
-      <div class="print-head-center">
-        <div>Шаблон 6 к приложению 1</div>
-      </div>
-      <div class="print-head-right">
-        <div>Утверждаю</div>
-        <div id="pApprovedBy">Начальник промысла</div>
-        <div class="print-line">"___" 202_г.</div>
-      </div>
-    </div>
-
-    <!-- Заголовок -->
-    <div class="print-title">Перечень электрических отопительных приборов</div>
-
-    <!-- Таблица данных (одна, без вложенности) -->
-    <table class="print-table">
+  <!-- СКРЫТЫЙ БЛОК ДЛЯ ПЕЧАТИ (Одна таблица для всего) -->
+  <div id="printBlock">
+    <table class="print-layout-table">
       <thead>
+        <!-- Шапка документа (повторяется на каждой странице) -->
+        <tr>
+          <td colspan="10" style="border: none; padding-bottom: 15px;">
+            <table style="width: 100%; border: none;">
+              <tr>
+                <td style="text-align: left; width: 30%; border: none; vertical-align: top; padding:0;">
+                  <div>Согласовано</div>
+                  <div id="pAgreedBy">Начальник пожарной части</div>
+                  <div style="margin-top: 20px;">"___" 202_ г.</div>
+                </td>
+                <td style="text-align: center; width: 40%; border: none; vertical-align: top; padding:0; padding-top: 15px;">
+                  Шаблон 6 к приложению 1
+                </td>
+                <td style="text-align: right; width: 30%; border: none; vertical-align: top; padding:0;">
+                  <div>Утверждаю</div>
+                  <div id="pApprovedBy">Начальник промысла</div>
+                  <div style="margin-top: 20px;">"___" 202_г.</div>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <tr>
+          <td colspan="10" style="border: none; text-align: center; font-weight: bold; font-size: 14pt; padding: 10px 0;">
+            Перечень электрических отопительных приборов
+          </td>
+        </tr>
+        <!-- Заголовок таблицы -->
         <tr>
           <th style="width:4%">№п/п</th>
           <th style="width:16%">Марка, наименование (тип) отопительного прибора</th>
@@ -327,17 +333,21 @@
         </tr>
       </thead>
       <tbody id="printTableBody">
-        <!-- Заполняется JS -->
+        <!-- Сюда JS будет вставлять строки с данными -->
       </tbody>
+      <tfoot>
+        <!-- Подвал документа (повторяется на каждой странице) -->
+        <tr>
+          <td colspan="10" style="border: none; padding-top: 20px;">
+            <div style="display: flex; justify-content: space-between;">
+              <div>Составил: <span id="pCompiledBy">Главный специалист УЖО АО "СТНГ"</span></div>
+              <div><span id="pCompiledName">А.С.Сербенюк</span></div>
+            </div>
+          </td>
+        </tr>
+      </tfoot>
     </table>
-
-    <!-- Подвал -->
-    <div class="print-footer">
-      <div>Составил: <span id="pCompiledBy">Главный специалист УЖО АО "СТНГ"</span></div>
-      <div class="print-signature"><span id="pCompiledName">А.С.Сербенюк</span></div>
-    </div>
   </div>
-</div>
 
   <div id="statusBar" class="status-bar">Загрузка...</div>
   <script type="module" src="app.js"></script>
