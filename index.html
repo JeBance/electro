@@ -287,65 +287,57 @@
     </div>
   </div>
 
-  <!-- СКРЫТЫЙ БЛОК ДЛЯ ПЕЧАТИ -->
-  <div id="printBlock">
-    <div class="print-page">
-      <!-- Шапка -->
-      <table class="print-header">
-        <thead>
-          <tr>
-            <td class="print-head-left">
-              <div>Согласовано</div>
-              <div id="pAgreedBy">Начальник пожарной части</div>
-              <div class="print-line">"___" 202_ г.</div>
-            </td>
-            <td class="print-head-center">
-              <div>Шаблон 6 к приложению 1</div>
-            </td>
-            <td class="print-head-right">
-              <div>Утверждаю</div>
-              <div id="pApprovedBy">Начальник промысла</div>
-              <div class="print-line">"___" 202_г.</div>
-            </td>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td colspan="3" class="print-title">Перечень электрических отопительных приборов</td>
-          </tr>
-          <tr>
-            <td colspan="3">
-              <table class="print-table">
-                <thead>
-                  <tr>
-                    <th>№п/п</th>
-                    <th>Марка, наименование (тип) отопительного прибора</th>
-                    <th>Зав.№</th>
-                    <th>Инв.№</th>
-                    <th>Дата вывода из эксплуатации</th>
-                    <th>Напряжение, В</th>
-                    <th>Мощность, Вт</th>
-                    <th>Нагревательный элемент</th>
-                    <th>Исполнение (тип защиты)</th>
-                    <th>Место установки</th>
-                  </tr>
-                </thead>
-                <tbody id="printTableBody">
-                  <!-- Заполняется JS -->
-                </tbody>
-              </table>
-            </td>
-          </tr>
-          <tr>
-            <td colspan="3" class="print-footer">
-              <div>Составил: <span id="pCompiledBy">Главный специалист УЖО АО "СТНГ"</span></div>
-              <div class="print-signature"><span id="pCompiledName">А.С.Сербенюк</span></div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+<!-- СКРЫТЫЙ БЛОК ДЛЯ ПЕЧАТИ -->
+<div id="printBlock">
+  <div class="print-page">
+    <!-- Шапка (не таблица, а flex) -->
+    <div class="print-header">
+      <div class="print-head-left">
+        <div>Согласовано</div>
+        <div id="pAgreedBy">Начальник пожарной части</div>
+        <div class="print-line">"___" 202_ г.</div>
+      </div>
+      <div class="print-head-center">
+        <div>Шаблон 6 к приложению 1</div>
+      </div>
+      <div class="print-head-right">
+        <div>Утверждаю</div>
+        <div id="pApprovedBy">Начальник промысла</div>
+        <div class="print-line">"___" 202_г.</div>
+      </div>
+    </div>
+
+    <!-- Заголовок -->
+    <div class="print-title">Перечень электрических отопительных приборов</div>
+
+    <!-- Таблица данных (одна, без вложенности) -->
+    <table class="print-table">
+      <thead>
+        <tr>
+          <th style="width:4%">№п/п</th>
+          <th style="width:16%">Марка, наименование (тип) отопительного прибора</th>
+          <th style="width:6%">Зав.№</th>
+          <th style="width:7%">Инв.№</th>
+          <th style="width:11%">Дата вывода из эксплуатации</th>
+          <th style="width:7%">Напряжение, В</th>
+          <th style="width:7%">Мощность, Вт</th>
+          <th style="width:9%">Нагревательный элемент</th>
+          <th style="width:16%">Исполнение (тип защиты)</th>
+          <th style="width:17%">Место установки</th>
+        </tr>
+      </thead>
+      <tbody id="printTableBody">
+        <!-- Заполняется JS -->
+      </tbody>
+    </table>
+
+    <!-- Подвал -->
+    <div class="print-footer">
+      <div>Составил: <span id="pCompiledBy">Главный специалист УЖО АО "СТНГ"</span></div>
+      <div class="print-signature"><span id="pCompiledName">А.С.Сербенюк</span></div>
     </div>
   </div>
+</div>
 
   <div id="statusBar" class="status-bar">Загрузка...</div>
   <script type="module" src="app.js"></script>
