@@ -27,7 +27,11 @@
         <button id="tab-heaters" class="active" onclick="switchTab('heaters')">Обогреватели</button>
         <button id="tab-rooms" onclick="switchTab('rooms')">Объекты и помещения</button>
       </div>
-      <div class="actions">
+      <div class="actions" style="flex-wrap: wrap;">
+        <button class="btn-sync" style="background:var(--primary); color:#000;" onclick="exportData()">📤 Экспорт</button>
+        <button class="btn-sync" style="background:var(--warning); color:#000;" onclick="document.getElementById('importFile').click()">📥 Импорт</button>
+        <input type="file" id="importFile" accept=".json" style="display:none" onchange="importData(event)">
+        
         <button class="btn-sync" onclick="window.print()" style="background:var(--text-muted); color:#000;">🖨️ Печать</button>
         <button class="btn-sync" onclick="sync()">Синхронизировать</button>
         <button style="background:var(--danger);color:#fff;padding:8px 16px;" onclick="logout()">Выйти</button>
@@ -125,7 +129,6 @@
         <div class="form-row">
           <div class="form-group">
             <label>Дата изготовления</label>
-            <!-- Добавлен onchange -->
             <input type="date" id="hManufactured" onchange="calculateExpiryDate()">
           </div>
           <div class="form-group">

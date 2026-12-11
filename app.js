@@ -8,8 +8,8 @@ let isSyncing = false;
 let currentTab = 'heaters';
 let currentFilter = 'all';
 let currentDetailId = null;
-let sortField = 'invNumber'; // По умолчанию сортируем по инвентарному номеру
-let sortAsc = true;          // По возрастанию
+let sortField = 'invNumber';
+let sortAsc = true;
 
 // Инициализация
 document.addEventListener('DOMContentLoaded', async () => {
@@ -48,7 +48,6 @@ window.sync = async function() {
           try {
             const parsed = JSON.parse(opRecord.data);
             if (!parsed.op || !parsed.payload) continue;
-            // Передаем время сервера (received_at) в редьюсер
             applyOp(state, { type: parsed.op, payload: parsed.payload }, opRecord.received_at);
             lastServerId = Math.max(lastServerId, opRecord.id);
           } catch(err) {}
@@ -94,7 +93,6 @@ window.logout = () => { localStorage.removeItem('electro_auth'); location.reload
 async function saveLocalOp(op) {
   try {
     await db.addOpToOutbox(op);
-    // Для локального применения передаем текущее время
     applyOp(state, op, new Date().toISOString());
     await db.saveStateToDB(state);
     render();
@@ -112,6 +110,140 @@ window.calculateExpiryDate = () => {
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   const dd = String(d.getDate()).padStart(2, '0');
   document.getElementById('hExpires').value = `${yyyy}-${mm}-${dd}`;
+};
+
+// ===== ЭКСПОРТ И ИМПОРТ =====
+window.exportData = async () => {
+  try {
+    // Собираем полный список операций: сначала серверные, потом локальные
+    let allOps = [];
+    let afterId = 0;
+    let hasMore = true;
+    
+    // Пытаемся скачать серверный лог, если есть сеть
+    if (navigator.onLine) {
+      try {
+        while (hasMore) {
+          const res = await api.fetchLog(afterId);
+          if (res.ops && res.ops.length > 0) {
+            for (const opRecord of res.ops) {
+              allOps.push({
+                id: opRecord.id,
+                uuid: opRecord.uuid,
+                data: opRecord.data,
+                received_at: opRecord.received_at
+              });
+              afterId = Math.max(afterId, opRecord.id);
+            }
+            hasMore = res.hasMore;
+          } else { hasMore = false; }
+        }
+      } catch (e) {
+        console.warn("Сеть недоступна, экспортируем только локальные данные");
+      }
+    }
+
+    // Добавляем локальные операции из outbox
+    const outbox = await db.getOutbox();
+    for (const local of outbox) {
+      allOps.push({
+        id: 'local',
+        uuid: local.uuid,
+        data: JSON.stringify({ op: local.type, payload: local.payload }),
+        received_at: local.createdAt,
+        isLocal: true
+      });
+    }
+
+    // Сортируем по времени (операции сервера и локальные вместе)
+    // В идеале серверные идут первыми, потом локальные, чтобы при импорте применились последними
+    allOps.sort((a, b) => {
+      if (a.id === 'local' && b.id !== 'local') return 1;
+      if (a.id !== 'local' && b.id === 'local') return -1;
+      if (a.id === 'local' && b.id === 'local') return new Date(a.received_at) - new Date(b.received_at);
+      return a.id - b.id;
+    });
+
+    const exportObj = {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      stateSnapshot: state, // Для удобства чтения другими программами
+      operations: allOps      // Для полного восстановления лога
+    };
+
+    const blob = new Blob([JSON.stringify(exportObj, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `electro_backup_${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    alert("Ошибка экспорта: " + e.message);
+  }
+};
+
+window.importData = async (event) => {
+  const file = event.target.files[0];
+  if (!file) return;
+  
+  if (!confirm('Импортировать данные? Текущие локальные изменения будут сохранены, а новые данные добавятся в очередь на синхронизацию.')) {
+    event.target.value = '';
+    return;
+  }
+
+  const reader = new FileReader();
+  reader.onload = async (e) => {
+    try {
+      const content = JSON.parse(e.target.result);
+      if (!content.operations || !Array.isArray(content.operations)) {
+        throw new Error('Неверный формат файла: отсутствует массив operations');
+      }
+
+      let count = 0;
+      for (const opRecord of content.operations) {
+        // Если у операции есть uuid, используем его, иначе генерируем
+        const uuid = opRecord.uuid || crypto.randomUUID();
+        
+        // Парсим данные операции
+        let parsed;
+        try {
+          parsed = typeof opRecord.data === 'string' ? JSON.parse(opRecord.data) : opRecord.data;
+        } catch (err) {
+          console.warn("Пропущена операция с невалидным JSON:", opRecord);
+          continue;
+        }
+
+        if (!parsed.op || !parsed.payload) continue;
+
+        // Добавляем в outbox (как если бы мы только что это сделали)
+        await db.addOpToOutbox({
+          uuid: uuid, // Важно сохранить uuid, чтобы сервер не задублировал
+          type: parsed.op,
+          payload: parsed.payload
+        });
+
+        // Применяем к локальному состоянию
+        applyOp(state, { type: parsed.op, payload: parsed.payload }, opRecord.received_at || new Date().toISOString());
+        count++;
+      }
+
+      await db.saveStateToDB(state);
+      render();
+      alert(`Импортировано операций: ${count}. Запускаем синхронизацию...`);
+      
+      // Запускаем синхронизацию, чтобы все улетело на сервер
+      if (navigator.onLine) sync();
+      
+    } catch (err) {
+      alert("Ошибка импорта: " + err.message);
+    } finally {
+      event.target.value = ''; // Сбрасываем инпут
+    }
+  };
+  reader.readAsText(file);
 };
 
 // Клик по заголовку таблицы
@@ -135,7 +267,6 @@ function render() {
   if (currentTab === 'heaters') {
     const arrow = (field) => sortField === field ? (sortAsc ? ' ▲' : ' ▼') : '';
     
-    // Новый порядок и набор столбцов
     thead.innerHTML = `
       <tr>
         <th class="sortable" onclick="sortBy('invNumber')">Инв. №${arrow('invNumber')}</th>
@@ -161,24 +292,19 @@ function render() {
     );
     if (currentFilter !== 'all') list = list.filter(h => h.status === currentFilter);
 
-    // Сортировка
     list.sort((a, b) => {
       let valA = a[sortField];
       let valB = b[sortField];
-
       if (valA == null) valA = '';
       if (valB == null) valB = '';
-
       if (sortField === 'invNumber') {
         const numA = parseInt(valA) || 0;
         const numB = parseInt(valB) || 0;
         return sortAsc ? numA - numB : numB - numA;
       }
-
       if (typeof valA === 'string' && typeof valB === 'string') {
         return sortAsc ? valA.localeCompare(valB, 'ru') : valB.localeCompare(valA, 'ru');
       }
-
       return sortAsc ? valA - valB : valB - valA;
     });
 
@@ -190,7 +316,6 @@ function render() {
         if(e.target.tagName !== 'BUTTON' && e.target.tagName !== 'SPAN') openDetail(h.id);
       };
       
-      // Форматирование дат (отрезаем время)
       const fmtDate = (iso) => iso ? new Date(iso).toLocaleDateString('ru-RU', {day: '2-digit', month: '2-digit', year: '2-digit'}) : '—';
       const fmtDateTime = (iso) => iso ? new Date(iso).toLocaleString('ru-RU', {day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute:'2-digit'}).replace(',', '') : '—';
       
