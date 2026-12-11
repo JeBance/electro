@@ -4,6 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Электро - Учет обогревателей</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#0f172a">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -353,6 +355,11 @@
 </div>
 
   <div id="statusBar" class="status-bar">Загрузка...</div>
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js');
+    }
+  </script>
   <script type="module" src="app.js"></script>
 </body>
 </html>
