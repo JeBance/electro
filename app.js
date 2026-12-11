@@ -11,6 +11,8 @@ let currentDetailId = null;
 let sortField = 'invNumber';
 let sortAsc = true;
 
+const PRINT_KEY = 'electro_print_settings';
+
 // Инициализация
 document.addEventListener('DOMContentLoaded', async () => {
   const token = localStorage.getItem('electro_auth');
@@ -115,12 +117,10 @@ window.calculateExpiryDate = () => {
 // ===== ЭКСПОРТ И ИМПОРТ =====
 window.exportData = async () => {
   try {
-    // Собираем полный список операций: сначала серверные, потом локальные
     let allOps = [];
     let afterId = 0;
     let hasMore = true;
     
-    // Пытаемся скачать серверный лог, если есть сеть
     if (navigator.onLine) {
       try {
         while (hasMore) {
@@ -143,7 +143,6 @@ window.exportData = async () => {
       }
     }
 
-    // Добавляем локальные операции из outbox
     const outbox = await db.getOutbox();
     for (const local of outbox) {
       allOps.push({
@@ -155,8 +154,6 @@ window.exportData = async () => {
       });
     }
 
-    // Сортируем по времени (операции сервера и локальные вместе)
-    // В идеале серверные идут первыми, потом локальные, чтобы при импорте применились последними
     allOps.sort((a, b) => {
       if (a.id === 'local' && b.id !== 'local') return 1;
       if (a.id !== 'local' && b.id === 'local') return -1;
@@ -167,8 +164,8 @@ window.exportData = async () => {
     const exportObj = {
       version: 1,
       exportedAt: new Date().toISOString(),
-      stateSnapshot: state, // Для удобства чтения другими программами
-      operations: allOps      // Для полного восстановления лога
+      stateSnapshot: state,
+      operations: allOps
     };
 
     const blob = new Blob([JSON.stringify(exportObj, null, 2)], { type: 'application/json' });
@@ -204,10 +201,8 @@ window.importData = async (event) => {
 
       let count = 0;
       for (const opRecord of content.operations) {
-        // Если у операции есть uuid, используем его, иначе генерируем
         const uuid = opRecord.uuid || crypto.randomUUID();
         
-        // Парсим данные операции
         let parsed;
         try {
           parsed = typeof opRecord.data === 'string' ? JSON.parse(opRecord.data) : opRecord.data;
@@ -218,14 +213,12 @@ window.importData = async (event) => {
 
         if (!parsed.op || !parsed.payload) continue;
 
-        // Добавляем в outbox (как если бы мы только что это сделали)
         await db.addOpToOutbox({
-          uuid: uuid, // Важно сохранить uuid, чтобы сервер не задублировал
+          uuid: uuid,
           type: parsed.op,
           payload: parsed.payload
         });
 
-        // Применяем к локальному состоянию
         applyOp(state, { type: parsed.op, payload: parsed.payload }, opRecord.received_at || new Date().toISOString());
         count++;
       }
@@ -234,13 +227,12 @@ window.importData = async (event) => {
       render();
       alert(`Импортировано операций: ${count}. Запускаем синхронизацию...`);
       
-      // Запускаем синхронизацию, чтобы все улетело на сервер
       if (navigator.onLine) sync();
       
     } catch (err) {
       alert("Ошибка импорта: " + err.message);
     } finally {
-      event.target.value = ''; // Сбрасываем инпут
+      event.target.value = '';
     }
   };
   reader.readAsText(file);
@@ -257,7 +249,106 @@ window.sortBy = (field) => {
   render();
 };
 
-// Рендер таблицы
+// ===== ПЕЧАТЬ =====
+window.openPrintModal = () => {
+  const saved = localStorage.getItem(PRINT_KEY);
+  if (saved) {
+    try {
+      const s = JSON.parse(saved);
+      document.getElementById('printAgreedBy').value = s.agreedBy || 'Начальник пожарной части';
+      document.getElementById('printAgreedName').value = s.agreedName || '';
+      document.getElementById('printApprovedBy').value = s.approvedBy || 'Начальник промысла';
+      document.getElementById('printApprovedName').value = s.approvedName || '';
+      document.getElementById('printCompiledBy').value = s.compiledBy || 'Главный специалист УЖО АО «СТНГ»';
+      document.getElementById('printCompiledName').value = s.compiledName || '';
+    } catch(e) {}
+  } else {
+    document.getElementById('printAgreedBy').value = 'Начальник пожарной части';
+    document.getElementById('printApprovedBy').value = 'Начальник промысла';
+    document.getElementById('printCompiledBy').value = 'Главный специалист УЖО АО «СТНГ»';
+  }
+  document.getElementById('printModal').classList.remove('hidden');
+};
+
+window.clearPrintSettings = () => {
+  localStorage.removeItem(PRINT_KEY);
+  document.getElementById('printAgreedBy').value = 'Начальник пожарной части';
+  document.getElementById('printAgreedName').value = '';
+  document.getElementById('printApprovedBy').value = 'Начальник промысла';
+  document.getElementById('printApprovedName').value = '';
+  document.getElementById('printCompiledBy').value = 'Главный специалист УЖО АО «СТНГ»';
+  document.getElementById('printCompiledName').value = '';
+};
+
+window.doPrint = () => {
+  const settings = {
+    agreedBy: document.getElementById('printAgreedBy').value,
+    agreedName: document.getElementById('printAgreedName').value,
+    approvedBy: document.getElementById('printApprovedBy').value,
+    approvedName: document.getElementById('printApprovedName').value,
+    compiledBy: document.getElementById('printCompiledBy').value,
+    compiledName: document.getElementById('printCompiledName').value,
+  };
+  localStorage.setItem(PRINT_KEY, JSON.stringify(settings));
+
+  document.getElementById('pAgreedBy').textContent = settings.agreedBy;
+  document.getElementById('pApprovedBy').textContent = settings.approvedBy;
+  document.getElementById('pCompiledBy').textContent = settings.compiledBy;
+  document.getElementById('pCompiledName').textContent = settings.compiledName ? `/${settings.compiledName}/` : '';
+
+  // Собираем обогреватели с учётом фильтров
+  let list = getActiveHeatersList(state);
+
+  const search = document.getElementById('searchInput').value.toLowerCase();
+  if (search) list = list.filter(h => 
+    (h.name||'').toLowerCase().includes(search) || 
+    (h.invNumber||'').toLowerCase().includes(search) ||
+    (h.serialNumber||'').toLowerCase().includes(search)
+  );
+  if (currentFilter !== 'all') list = list.filter(h => h.status === currentFilter);
+
+  // Сортировка: по помещению, затем по инв. номеру
+  list.sort((a, b) => {
+    const roomA = a.roomName || '';
+    const roomB = b.roomName || '';
+    const roomCmp = roomA.localeCompare(roomB, 'ru');
+    if (roomCmp !== 0) return roomCmp;
+    const invA = parseInt(a.invNumber) || 999999;
+    const invB = parseInt(b.invNumber) || 999999;
+    return invA - invB;
+  });
+
+  const tbody = document.getElementById('printTableBody');
+  tbody.innerHTML = '';
+
+  if (list.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;">Нет данных для печати</td></tr>';
+  } else {
+    list.forEach((h, idx) => {
+      const tr = document.createElement('tr');
+      const expires = h.expiresAt ? new Date(h.expiresAt).toLocaleDateString('ru-RU') : '';
+      tr.innerHTML = `
+        <td>${idx + 1}</td>
+        <td>${h.name || ''}</td>
+        <td>${h.serialNumber || 'Б/Н'}</td>
+        <td>${h.invNumber || ''}</td>
+        <td>${expires}</td>
+        <td>${h.voltageV || ''}</td>
+        <td>${h.powerW || ''}</td>
+        <td>${h.heatingElement || ''}</td>
+        <td>${getKindText(h.kind)}</td>
+        <td>${h.roomName !== '(помещение удалено)' ? h.roomName : ''}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  document.getElementById('printModal').classList.add('hidden');
+  
+  setTimeout(() => window.print(), 100);
+};
+
+// Рендер
 function render() {
   const tbody = document.getElementById('tableBody');
   const thead = document.getElementById('tableHead');
@@ -455,7 +546,7 @@ document.getElementById('heaterForm')?.addEventListener('submit', async (e) => {
   closeModal('heaterModal');
 });
 
-// ===== ДЕТАЛИ ОБОГРЕВАТЕЛЯ =====
+// ===== ДЕТАЛИ =====
 window.openDetail = (id) => {
   const h = state.heaters[id];
   if (!h) return;

@@ -32,7 +32,7 @@
         <button class="btn-sync" style="background:var(--warning); color:#000;" onclick="document.getElementById('importFile').click()">📥 Импорт</button>
         <input type="file" id="importFile" accept=".json" style="display:none" onchange="importData(event)">
         
-        <button class="btn-sync" onclick="window.print()" style="background:var(--text-muted); color:#000;">🖨️ Печать</button>
+        <button class="btn-sync" onclick="openPrintModal()" style="background:var(--text-muted); color:#000;">🖨️ Печать</button>
         <button class="btn-sync" onclick="sync()">Синхронизировать</button>
         <button style="background:var(--danger);color:#fff;padding:8px 16px;" onclick="logout()">Выйти</button>
       </div>
@@ -243,6 +243,107 @@
         </div>
         <button type="submit" class="btn-primary">Сохранить</button>
       </form>
+    </div>
+  </div>
+
+  <!-- МОДАЛКА ПЕЧАТИ -->
+  <div id="printModal" class="modal-overlay hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Подготовка к печати</h3>
+        <button onclick="closeModal('printModal')" class="btn-icon" style="color:#fff; font-size:20px;">✕</button>
+      </div>
+      <p style="color:var(--text-muted); margin-bottom:15px; font-size:13px;">
+        Заполните данные для шапки и подвала документа. Они сохранятся в этом браузере.
+      </p>
+      <div class="form-group">
+        <label>Согласовано (должность)</label>
+        <input type="text" id="printAgreedBy" placeholder="Начальник пожарной части">
+      </div>
+      <div class="form-group">
+        <label>Согласовано (ФИО)</label>
+        <input type="text" id="printAgreedName" placeholder="Иванов И.И.">
+      </div>
+      <div class="form-group">
+        <label>Утверждаю (должность)</label>
+        <input type="text" id="printApprovedBy" placeholder="Начальник промысла">
+      </div>
+      <div class="form-group">
+        <label>Утверждаю (ФИО)</label>
+        <input type="text" id="printApprovedName" placeholder="Петров П.П.">
+      </div>
+      <div class="form-group">
+        <label>Составил (должность)</label>
+        <input type="text" id="printCompiledBy" placeholder="Главный специалист УЖО АО «СТНГ»">
+      </div>
+      <div class="form-group">
+        <label>Составил (ФИО)</label>
+        <input type="text" id="printCompiledName" placeholder="Сербенюк А.С.">
+      </div>
+      <div style="display:flex; gap:10px; margin-top:15px;">
+        <button class="btn-primary" style="background:var(--text-muted); color:#000;" onclick="clearPrintSettings()">Сбросить</button>
+        <button class="btn-primary" onclick="doPrint()">🖨️ Печать</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- СКРЫТЫЙ БЛОК ДЛЯ ПЕЧАТИ -->
+  <div id="printBlock">
+    <div class="print-page">
+      <!-- Шапка -->
+      <table class="print-header">
+        <thead>
+          <tr>
+            <td class="print-head-left">
+              <div>Согласовано</div>
+              <div id="pAgreedBy">Начальник пожарной части</div>
+              <div class="print-line">"___" 202_ г.</div>
+            </td>
+            <td class="print-head-center">
+              <div>Шаблон 6 к приложению 1</div>
+            </td>
+            <td class="print-head-right">
+              <div>Утверждаю</div>
+              <div id="pApprovedBy">Начальник промысла</div>
+              <div class="print-line">"___" 202_г.</div>
+            </td>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td colspan="3" class="print-title">Перечень электрических отопительных приборов</td>
+          </tr>
+          <tr>
+            <td colspan="3">
+              <table class="print-table">
+                <thead>
+                  <tr>
+                    <th>№п/п</th>
+                    <th>Марка, наименование (тип) отопительного прибора</th>
+                    <th>Зав.№</th>
+                    <th>Инв.№</th>
+                    <th>Дата вывода из эксплуатации</th>
+                    <th>Напряжение, В</th>
+                    <th>Мощность, Вт</th>
+                    <th>Нагревательный элемент</th>
+                    <th>Исполнение (тип защиты)</th>
+                    <th>Место установки</th>
+                  </tr>
+                </thead>
+                <tbody id="printTableBody">
+                  <!-- Заполняется JS -->
+                </tbody>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td colspan="3" class="print-footer">
+              <div>Составил: <span id="pCompiledBy">Главный специалист УЖО АО "СТНГ"</span></div>
+              <div class="print-signature"><span id="pCompiledName">А.С.Сербенюк</span></div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </div>
   </div>
 
