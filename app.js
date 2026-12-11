@@ -292,7 +292,11 @@ window.doPrint = () => {
   localStorage.setItem(PRINT_KEY, JSON.stringify(settings));
 
   document.getElementById('pAgreedBy').textContent = settings.agreedBy;
+  document.getElementById('pAgreedName').textContent = settings.agreedName ? `(${settings.agreedName})` : '';
+
   document.getElementById('pApprovedBy').textContent = settings.approvedBy;
+  document.getElementById('pApprovedName').textContent = settings.approvedName ? `(${settings.approvedName})` : '';
+
   document.getElementById('pCompiledBy').textContent = settings.compiledBy;
   document.getElementById('pCompiledName').textContent = settings.compiledName ? `/${settings.compiledName}/` : '';
 
