@@ -292,13 +292,13 @@ window.doPrint = () => {
   localStorage.setItem(PRINT_KEY, JSON.stringify(settings));
 
   document.getElementById('pAgreedBy').textContent = settings.agreedBy;
-  document.getElementById('pAgreedName').textContent = settings.agreedName ? `(${settings.agreedName})` : '';
+  document.getElementById('pAgreedName').textContent = settings.agreedName ? `__________ /${settings.agreedName}/` : '';
 
   document.getElementById('pApprovedBy').textContent = settings.approvedBy;
-  document.getElementById('pApprovedName').textContent = settings.approvedName ? `(${settings.approvedName})` : '';
+  document.getElementById('pApprovedName').textContent = settings.approvedName ? `__________ /${settings.approvedName}/` : '';
 
   document.getElementById('pCompiledBy').textContent = settings.compiledBy;
-  document.getElementById('pCompiledName').textContent = settings.compiledName ? `/${settings.compiledName}/` : '';
+  document.getElementById('pCompiledName').textContent = settings.compiledName ? `__________ /${settings.compiledName}/` : '';
 
   // Собираем обогреватели с учётом фильтров
   let list = getActiveHeatersList(state);
